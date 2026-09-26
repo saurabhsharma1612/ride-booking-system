@@ -1,6 +1,7 @@
 package com.saurabh.ridebooking.services;
 
 import com.saurabh.ridebooking.dto.DriverDto;
+import com.saurabh.ridebooking.dto.DriverOnboardingDto;
 import com.saurabh.ridebooking.dto.SignupDto;
 import com.saurabh.ridebooking.dto.UserDto;
 
@@ -10,5 +11,5 @@ public interface AuthService {
 
     UserDto signup(SignupDto signupDto);
 
-    DriverDto onboardNewDriver(Long userId);
+    DriverDto onboardNewDriver(DriverOnboardingDto onboardingDto);
 }

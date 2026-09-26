@@ -4,6 +4,9 @@ import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
+import com.saurabh.ridebooking.dto.RideRequestDto;
+
+import java.util.List;
 
 public interface DriverService {
 
@@ -20,4 +23,6 @@ public interface DriverService {
     DriverDto getMyProfile();
 
     PageResponseDto<RideDto> getAllMyRides(int page, int size);
+
+    List<RideRequestDto> getAssignedRideRequests();
 }

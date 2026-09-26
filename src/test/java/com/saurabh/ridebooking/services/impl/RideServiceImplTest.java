@@ -1,6 +1,10 @@
 package com.saurabh.ridebooking.services.impl;
 
 import com.saurabh.ridebooking.entities.Ride;
+import com.saurabh.ridebooking.entities.RideRequest;
+import com.saurabh.ridebooking.entities.Driver;
+import com.saurabh.ridebooking.dto.RideRequestDto;
+import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
@@ -16,20 +20,25 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.any;
 
 class RideServiceImplTest {
 
     private RideRepository rideRepository;
+    private RideRequestRepository rideRequestRepository;
+    private DriverMatchingStrategy driverMatchingStrategy;
     private RideServiceImpl rideService;
 
     @BeforeEach
     void setUp() {
         rideRepository = mock(RideRepository.class);
+        rideRequestRepository = mock(RideRequestRepository.class);
+        driverMatchingStrategy = mock(DriverMatchingStrategy.class);
         rideService = new RideServiceImpl(
                 rideRepository,
-                mock(RideRequestRepository.class),
+                rideRequestRepository,
                 mock(DriverRepository.class),
-                mock(DriverMatchingStrategy.class)
+                driverMatchingStrategy
         );
     }
 
@@ -57,6 +66,28 @@ class RideServiceImplTest {
         );
 
         assertEquals(RideStatus.ONGOING, ride.getRideStatus());
+        verifyNoInteractions(rideRepository);
+    }
+
+    @Test
+    void assignsTheNearestDriverWithoutCreatingARideBeforeAcceptance() {
+        RideRequest request = new RideRequest();
+        request.setId(12L);
+        request.setRideRequestStatus(RideRequestStatus.PENDING);
+        Driver driver = new Driver();
+        driver.setId(7L);
+        RideRequestDto requestDto = new RideRequestDto();
+        requestDto.setId(12L);
+
+        when(rideRequestRepository.findById(12L)).thenReturn(java.util.Optional.of(request));
+        when(driverMatchingStrategy.findMatchingDriver(requestDto)).thenReturn(java.util.List.of(driver));
+        when(rideRequestRepository.save(request)).thenReturn(request);
+
+        RideRequest assignedRequest = rideService.matchWithDrivers(requestDto);
+
+        assertEquals(RideRequestStatus.ASSIGNED, assignedRequest.getRideRequestStatus());
+        assertEquals(driver, assignedRequest.getDriver());
+        verify(rideRequestRepository).save(request);
         verifyNoInteractions(rideRepository);
     }
 }

@@ -34,6 +34,9 @@ public class RideRequest {
     @ManyToOne(fetch = FetchType.LAZY)
     private Rider rider;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Driver driver;
+
     @Enumerated(EnumType.STRING)
     private PaymentMethod paymentMethod;
 

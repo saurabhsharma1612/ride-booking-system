@@ -4,15 +4,19 @@ import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
+import com.saurabh.ridebooking.dto.RideRequestDto;
 import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.Rider;
 import com.saurabh.ridebooking.entities.User;
+import com.saurabh.ridebooking.entities.RideRequest;
+import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.exceptions.ForbiddenException;
 import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
 import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.DriverService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
@@ -24,6 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.saurabh.ridebooking.utils.PaginationUtils;
 
+import java.util.List;
+
 @Service
 public class DriverServiceImpl implements DriverService {
 
@@ -32,18 +38,21 @@ public class DriverServiceImpl implements DriverService {
     private final ModelMapper modelMapper;
     private final RideService rideService;
     private final RatingService ratingService;
+    private final RideRequestRepository rideRequestRepository;
 
     public DriverServiceImpl(
             DriverRepository driverRepository,
             UserRepository userRepository,
             ModelMapper modelMapper,
-            RideService rideService, RatingService ratingService
+            RideService rideService, RatingService ratingService,
+            RideRequestRepository rideRequestRepository
     ) {
         this.driverRepository = driverRepository;
         this.userRepository = userRepository;
         this.modelMapper = modelMapper;
         this.rideService = rideService;
         this.ratingService = ratingService;
+        this.rideRequestRepository = rideRequestRepository;
     }
 
     private Driver getCurrentDriver() {
@@ -71,8 +80,23 @@ public class DriverServiceImpl implements DriverService {
     }
 
     @Override
-    public RideDto acceptRide(Long rideId) {
-        return null;
+    @Transactional
+    public RideDto acceptRide(Long rideRequestId) {
+
+        Driver driver = getCurrentDriver();
+        RideRequest rideRequest = rideRequestRepository.findById(rideRequestId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ride request not found"));
+
+        if (rideRequest.getDriver() == null
+                || !rideRequest.getDriver().getId().equals(driver.getId())) {
+            throw new ForbiddenException("Ride request is not assigned to this driver");
+        }
+
+        if (rideRequest.getRideRequestStatus() != RideRequestStatus.ASSIGNED) {
+            throw new IllegalStateException("Ride request cannot be accepted");
+        }
+
+        return toRideDto(rideService.createNewRide(rideRequest, driver));
     }
 
     @Override
@@ -181,6 +205,19 @@ public class DriverServiceImpl implements DriverService {
         );
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<RideRequestDto> getAssignedRideRequests() {
+
+        Driver driver = getCurrentDriver();
+        return rideRequestRepository.findByDriverAndRideRequestStatus(
+                        driver,
+                        RideRequestStatus.ASSIGNED
+                ).stream()
+                .map(this::toRideRequestDto)
+                .toList();
+    }
+
     private RideDto toRideDto(Ride ride) {
 
         RideDto rideDto =
@@ -202,5 +239,13 @@ public class DriverServiceImpl implements DriverService {
         );
 
         return rideDto;
+    }
+
+    private RideRequestDto toRideRequestDto(RideRequest rideRequest) {
+        RideRequestDto dto = modelMapper.map(rideRequest, RideRequestDto.class);
+        dto.setPickupLocation(GeometryUtils.toLocationDto(rideRequest.getPickupLocation()));
+        dto.setDropLocation(GeometryUtils.toLocationDto(rideRequest.getDropOffLocation()));
+        dto.setRideId(null);
+        return dto;
     }
 }

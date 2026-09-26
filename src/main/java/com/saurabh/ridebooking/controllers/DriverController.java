@@ -4,6 +4,7 @@ import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
+import com.saurabh.ridebooking.dto.RideRequestDto;
 import com.saurabh.ridebooking.services.DriverService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -11,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.validation.annotation.Validated;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/driver")
@@ -42,6 +45,20 @@ public class DriverController {
         return ResponseEntity.ok(
                 driverService.getAllMyRides(page, size)
         );
+    }
+
+    @GetMapping("/ride-requests")
+    public ResponseEntity<List<RideRequestDto>> getAssignedRideRequests() {
+
+        return ResponseEntity.ok(driverService.getAssignedRideRequests());
+    }
+
+    @PutMapping("/ride-requests/{rideRequestId}/accept")
+    public ResponseEntity<RideDto> acceptRide(
+            @PathVariable Long rideRequestId
+    ) {
+
+        return ResponseEntity.ok(driverService.acceptRide(rideRequestId));
     }
 
     @PutMapping("/rides/{rideId}/start")

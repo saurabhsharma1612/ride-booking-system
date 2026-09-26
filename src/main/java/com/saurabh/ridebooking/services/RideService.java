@@ -13,7 +13,7 @@ public interface RideService {
 
     Ride getRideById(Long rideId);
 
-    Ride matchWithDrivers(RideRequestDto rideRequestDto);
+    RideRequest matchWithDrivers(RideRequestDto rideRequestDto);
 
     Ride createNewRide(RideRequest rideRequest, Driver driver);
 

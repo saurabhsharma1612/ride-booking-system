@@ -44,7 +44,7 @@ public class RideServiceImpl implements RideService {
 
     @Override
     @Transactional
-    public Ride matchWithDrivers(RideRequestDto rideRequestDto) {
+    public RideRequest matchWithDrivers(RideRequestDto rideRequestDto) {
 
         if (rideRequestDto.getId() == null) {
             throw new IllegalArgumentException(
@@ -61,8 +61,7 @@ public class RideServiceImpl implements RideService {
                         )
                 );
 
-        if (rideRequest.getRideRequestStatus()
-                != RideRequestStatus.PENDING) {
+        if (rideRequest.getRideRequestStatus() != RideRequestStatus.PENDING) {
             return null;
         }
 
@@ -75,12 +74,10 @@ public class RideServiceImpl implements RideService {
             return null;
         }
 
-        Driver driver = drivers.get(0);
+        rideRequest.setDriver(drivers.get(0));
+        rideRequest.setRideRequestStatus(RideRequestStatus.ASSIGNED);
 
-        return createNewRide(
-                rideRequest,
-                driver
-        );
+        return rideRequestRepository.save(rideRequest);
     }
 
     @Override

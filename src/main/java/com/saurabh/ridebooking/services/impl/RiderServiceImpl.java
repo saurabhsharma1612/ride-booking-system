@@ -143,17 +143,13 @@ public class RiderServiceImpl implements RiderService {
                 savedRideRequest.getFare()
         );
 
-        Ride assignedRide =
+        RideRequest assignedRideRequest =
                 rideService.matchWithDrivers(response);
 
-        if (assignedRide != null) {
+        if (assignedRideRequest != null) {
 
             response.setRideRequestStatus(
-                    RideRequestStatus.CONFIRMED
-            );
-
-            response.setRideId(
-                    assignedRide.getId()
+                    RideRequestStatus.ASSIGNED
             );
 
         } else {
@@ -162,6 +158,8 @@ public class RiderServiceImpl implements RiderService {
                     RideRequestStatus.PENDING
             );
         }
+
+        response.setRideId(null);
 
         return response;
     }

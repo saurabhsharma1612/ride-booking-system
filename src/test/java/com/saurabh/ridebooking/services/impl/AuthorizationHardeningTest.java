@@ -11,6 +11,7 @@ import com.saurabh.ridebooking.repository.RatingRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import org.junit.jupiter.api.AfterEach;
@@ -72,7 +73,8 @@ class AuthorizationHardeningTest {
                 userRepository,
                 new ModelMapper(),
                 rideService,
-                mock(RatingService.class)
+                mock(RatingService.class),
+                mock(RideRequestRepository.class)
         );
 
         User authenticatedUser = user(10L, "driver@example.com");

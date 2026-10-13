@@ -5,11 +5,9 @@ import com.saurabh.ridebooking.services.DistanceService;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategy;
 import com.saurabh.ridebooking.utils.GeometryUtils;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 @Service
-@Primary
 public class RideFareDefaultFareCalculationStrategy
         implements RideFareCalculationStrategy {
 

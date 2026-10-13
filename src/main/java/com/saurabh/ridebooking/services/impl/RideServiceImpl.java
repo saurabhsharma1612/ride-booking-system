@@ -13,6 +13,7 @@ import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategy;
+import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,7 @@ public class RideServiceImpl implements RideService {
     private final RideRepository rideRepository;
     private final RideRequestRepository rideRequestRepository;
     private final DriverRepository driverRepository;
-    private final DriverMatchingStrategy driverMatchingStrategy;
+    private final DriverMatchingStrategySelector driverMatchingStrategySelector;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -34,12 +35,12 @@ public class RideServiceImpl implements RideService {
             RideRepository rideRepository,
             RideRequestRepository rideRequestRepository,
             DriverRepository driverRepository,
-            DriverMatchingStrategy driverMatchingStrategy
+            DriverMatchingStrategySelector driverMatchingStrategySelector
     ) {
         this.rideRepository = rideRepository;
         this.rideRequestRepository = rideRequestRepository;
         this.driverRepository = driverRepository;
-        this.driverMatchingStrategy = driverMatchingStrategy;
+        this.driverMatchingStrategySelector = driverMatchingStrategySelector;
     }
 
     @Override
@@ -66,9 +67,9 @@ public class RideServiceImpl implements RideService {
         }
 
         var drivers =
-                driverMatchingStrategy.findMatchingDriver(
-                        rideRequestDto
-                );
+                driverMatchingStrategySelector
+                        .getStrategy()
+                        .findMatchingDriver(rideRequestDto);
 
         if (drivers.isEmpty()) {
             return null;

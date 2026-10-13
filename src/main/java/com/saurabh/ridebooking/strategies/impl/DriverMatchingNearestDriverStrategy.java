@@ -6,13 +6,11 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategy;
 import com.saurabh.ridebooking.utils.GeometryUtils;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Service
-@Primary
 public class DriverMatchingNearestDriverStrategy
         implements DriverMatchingStrategy {
 

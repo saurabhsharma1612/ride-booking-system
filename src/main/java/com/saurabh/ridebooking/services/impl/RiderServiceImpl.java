@@ -1,30 +1,30 @@
 package com.saurabh.ridebooking.services.impl;
 
 import com.saurabh.ridebooking.dto.*;
+import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.RideRequest;
 import com.saurabh.ridebooking.entities.Rider;
 import com.saurabh.ridebooking.entities.User;
 import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
+import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.exceptions.ForbiddenException;
 import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.RatingService;
-import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.services.RiderService;
-import com.saurabh.ridebooking.strategies.RideFareCalculationStrategy;
+import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import com.saurabh.ridebooking.utils.GeometryUtils;
+import com.saurabh.ridebooking.utils.PaginationUtils;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.modelmapper.ModelMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.saurabh.ridebooking.entities.enums.RideStatus;
-import com.saurabh.ridebooking.utils.PaginationUtils;
 
 @Service
 public class RiderServiceImpl implements RiderService {
@@ -33,7 +33,7 @@ public class RiderServiceImpl implements RiderService {
     private final UserRepository userRepository;
     private final RideRequestRepository rideRequestRepository;
     private final ModelMapper modelMapper;
-    private final RideFareCalculationStrategy fareCalculationStrategy;
+    private final RideFareCalculationStrategySelector fareCalculationStrategySelector;
     private final GeometryFactory geometryFactory;
     private final RideService rideService;
     private final RatingService ratingService;
@@ -43,7 +43,7 @@ public class RiderServiceImpl implements RiderService {
             UserRepository userRepository,
             RideRequestRepository rideRequestRepository,
             ModelMapper modelMapper,
-            RideFareCalculationStrategy fareCalculationStrategy,
+            RideFareCalculationStrategySelector fareCalculationStrategySelector,
             GeometryFactory geometryFactory,
             RideService rideService,
             RatingService ratingService
@@ -52,7 +52,7 @@ public class RiderServiceImpl implements RiderService {
         this.userRepository = userRepository;
         this.rideRequestRepository = rideRequestRepository;
         this.modelMapper = modelMapper;
-        this.fareCalculationStrategy = fareCalculationStrategy;
+        this.fareCalculationStrategySelector = fareCalculationStrategySelector;
         this.geometryFactory = geometryFactory;
         this.rideService = rideService;
         this.ratingService = ratingService;
@@ -112,9 +112,9 @@ public class RiderServiceImpl implements RiderService {
         );
 
         double fare =
-                fareCalculationStrategy.calculateFare(
-                        rideRequestDto
-                );
+                fareCalculationStrategySelector
+                        .getStrategy()
+                        .calculateFare(rideRequestDto);
 
         rideRequest.setFare(fare);
 

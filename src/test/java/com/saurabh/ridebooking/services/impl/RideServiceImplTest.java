@@ -10,6 +10,7 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategy;
+import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,21 +27,24 @@ class RideServiceImplTest {
 
     private RideRepository rideRepository;
     private RideRequestRepository rideRequestRepository;
-    private DriverMatchingStrategy driverMatchingStrategy;
+    private DriverMatchingStrategySelector driverMatchingStrategySelector;
     private RideServiceImpl rideService;
 
     @BeforeEach
     void setUp() {
         rideRepository = mock(RideRepository.class);
         rideRequestRepository = mock(RideRequestRepository.class);
-        driverMatchingStrategy = mock(DriverMatchingStrategy.class);
+        driverMatchingStrategySelector =
+                mock(DriverMatchingStrategySelector.class);
+
         rideService = new RideServiceImpl(
                 rideRepository,
                 rideRequestRepository,
                 mock(DriverRepository.class),
-                driverMatchingStrategy
+                driverMatchingStrategySelector
         );
     }
+
 
     @Test
     void startsAConfirmedRideAndRecordsTheStartTime() {
@@ -80,7 +84,10 @@ class RideServiceImplTest {
         requestDto.setId(12L);
 
         when(rideRequestRepository.findById(12L)).thenReturn(java.util.Optional.of(request));
-        when(driverMatchingStrategy.findMatchingDriver(requestDto)).thenReturn(java.util.List.of(driver));
+        when(driverMatchingStrategySelector.getStrategy())
+                .thenReturn(
+                        (RideRequestDto dto) -> java.util.List.of(driver)
+                );
         when(rideRequestRepository.save(request)).thenReturn(request);
 
         RideRequest assignedRequest = rideService.matchWithDrivers(requestDto);

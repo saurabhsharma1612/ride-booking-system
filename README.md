@@ -7,7 +7,7 @@ The project is in development. It has no user interface, and no real payment pro
 ## Features
 
 - **Accounts:** signup, login with JWT, and separate rider and driver roles. A rider can also become a driver.
-- **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that isn't answered in time moves to the next driver.
+- **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that is declined or isn't answered in time moves to the next driver.
 - **Fares:** based on road distance, with optional surge pricing.
 - **Ride OTP:** the driver needs the rider's 6-digit code to start the ride.
 - **Payments:** cash or wallet. The app keeps a commission on wallet fares and pays the rest to the driver.
@@ -128,6 +128,7 @@ Use any API client, such as Postman. Log in as each test account, then send its 
 | GET | `/rider/profile` | View your profile |
 | POST | `/rider/ride/request` | Request a ride. `paymentMethod` is `CASH` or `WALLET`. |
 | GET | `/rider/ride/request/{rideRequestId}` | Check the status of a request |
+| PUT | `/rider/ride/request/{rideRequestId}/cancel` | Cancel a request before a driver accepts it |
 | GET | `/rider/rides` | List your rides, including the OTP of a ride that hasn't started |
 | PUT | `/rider/rides/{rideId}/cancel` | Cancel an accepted ride before it starts |
 | PUT | `/rider/rides/{rideId}/rate-driver?rating=5` | Rate the driver from 1 to 5 after the ride |
@@ -137,10 +138,15 @@ Use any API client, such as Postman. Log in as each test account, then send its 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/driver/profile` | View your profile |
+| PUT | `/driver/online` | Start getting requests again |
+| PUT | `/driver/offline` | Stop getting requests. Not possible during a ride. |
+| PUT | `/driver/location` | Update your location. Send `latitude` and `longitude`. |
 | GET | `/driver/ride-requests` | See the request currently offered to you |
 | PUT | `/driver/ride-requests/{rideRequestId}/accept` | Accept the request |
+| PUT | `/driver/ride-requests/{rideRequestId}/decline` | Decline the request, which passes it to the next driver |
 | GET | `/driver/rides` | List your rides |
 | PUT | `/driver/rides/{rideId}/start` | Start the ride with the rider's `otp` |
+| PUT | `/driver/rides/{rideId}/cancel` | Cancel an accepted ride before it starts. The rider's request goes to another driver. |
 | PUT | `/driver/rides/{rideId}/end` | End the ride and take payment |
 | PUT | `/driver/rides/{rideId}/rate-rider?rating=5` | Rate the rider from 1 to 5 after the ride |
 
@@ -158,7 +164,7 @@ The ride and transaction lists accept `page` (from 0) and `size` (1 to 100, defa
 
 ### Statuses
 
-- **Ride request:** `PENDING` while looking for a driver, `ASSIGNED` when offered to one, then `CONFIRMED` when accepted or `EXPIRED` if nobody accepts.
+- **Ride request:** `PENDING` while looking for a driver, `ASSIGNED` when offered to one, then `CONFIRMED` when accepted, `EXPIRED` if nobody accepts, or `CANCELLED` if the rider cancels first. If the driver cancels the ride, a `CONFIRMED` request goes back to `PENDING` or `ASSIGNED`.
 - **Ride:** `CONFIRMED`, then `ONGOING`, then `ENDED`. A `CONFIRMED` ride can become `CANCELLED`.
 
 ### Errors
@@ -181,7 +187,9 @@ Errors have this form:
 
 ### Driver matching
 
-A driver is offered one request at a time. If they don't accept in time, the request goes to the next matching driver, and each driver is offered the same request only once. While no driver is free, the app keeps looking. When the wait limit is reached the request becomes `EXPIRED`, though a driver who already has the offer keeps their full time to accept it.
+A driver is offered one request at a time. If they decline, go offline or don't accept in time, the request goes to the next matching driver, and each driver is offered the same request only once. While no driver is free, the app keeps looking. When the wait limit is reached the request becomes `EXPIRED`, though a driver who already has the offer keeps their full time to accept it.
+
+If a driver cancels a ride they accepted, the app looks for another driver for the same request, at the same fare and with the full wait limit again. The driver who cancelled is not offered it again. Cancelling is free for riders and drivers.
 
 | Property | Default | Meaning |
 | --- | --- | --- |

@@ -168,10 +168,10 @@ private fun Offered(request: RideRequest, account: Account, busy: Boolean, viewM
     Person(request.rider)
     Fare(request.fare, "Rider pays by ${request.paymentMethod.label.lowercase()}")
     RouteLine(request.pickupLocation.placeName(), request.dropLocation.placeName())
-    RideMap(request.pickupLocation, request.dropLocation, account.driverLocation)
     MainButton("Accept", { viewModel.accept(request.id) }, busy = busy)
     SecondaryButton("Decline", { viewModel.decline(request.id) }, enabled = !busy)
     SupportingText("If you don't answer in time, the request goes to another driver.")
+    RideMap(request.pickupLocation, request.dropLocation, account.driverLocation)
 }
 
 @Composable
@@ -183,12 +183,12 @@ private fun OnRide(ride: Ride, account: Account, busy: Boolean, viewModel: Drive
     if (waiting) StartRide(ride.id, busy, viewModel)
     Fare(ride.fare, "Rider pays by ${ride.paymentMethod.label.lowercase()}")
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
+    // Away from where "Start ride" was, so that a second tap there can't end it.
+    if (!waiting) MainButton("End ride", { viewModel.end(ride.id) }, busy = busy)
     RideMap(ride.pickupLocation, ride.dropLocation, account.driverLocation)
     LocationRow(account, busy, viewModel)
     if (waiting) {
         SecondaryButton("Cancel ride", { viewModel.cancel(ride.id) }, enabled = !busy)
-    } else {
-        MainButton("End ride", { viewModel.end(ride.id) }, busy = busy)
     }
 }
 

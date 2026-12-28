@@ -88,7 +88,6 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
         onPickup = { picking = Stop.PICKUP },
         onDrop = { picking = Stop.DROP },
     )
-    if (pickup != null && drop != null) RideMap(pickup, drop)
 
     Text("Pay with")
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -111,6 +110,8 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
         if (pickup != null && pickup == drop) "Pickup and drop-off are the same place."
         else "You'll see the fare next. Cancelling is free until the ride starts."
     )
+    // Below the button, which has to stay in view on a small phone.
+    if (pickup != null && drop != null) RideMap(pickup, drop)
 
     picking?.let { stop ->
         PlacePicker(

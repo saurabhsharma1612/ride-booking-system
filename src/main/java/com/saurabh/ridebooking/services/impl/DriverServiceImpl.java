@@ -112,7 +112,7 @@ public class DriverServiceImpl implements DriverService {
 
     @Override
     @Transactional
-    public RideDto startRide(Long rideId) {
+    public RideDto startRide(Long rideId, String otp) {
 
         Driver driver = getCurrentDriver();
 
@@ -123,6 +123,10 @@ public class DriverServiceImpl implements DriverService {
             throw new ForbiddenException(
                     "Ride is not assigned to this driver"
             );
+        }
+
+        if (ride.getOtp() == null || !ride.getOtp().equals(otp)) {
+            throw new IllegalArgumentException("Incorrect OTP");
         }
 
         Ride updatedRide =

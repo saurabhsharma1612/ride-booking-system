@@ -5,7 +5,9 @@ import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
 import com.saurabh.ridebooking.dto.RideRequestDto;
+import com.saurabh.ridebooking.dto.StartRideDto;
 import com.saurabh.ridebooking.services.DriverService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
@@ -63,11 +65,12 @@ public class DriverController {
 
     @PutMapping("/rides/{rideId}/start")
     public ResponseEntity<RideDto> startRide(
-            @PathVariable Long rideId
+            @PathVariable Long rideId,
+            @RequestBody @Valid StartRideDto startRideDto
     ) {
 
         return ResponseEntity.ok(
-                driverService.startRide(rideId)
+                driverService.startRide(rideId, startRideDto.getOtp())
         );
     }
 

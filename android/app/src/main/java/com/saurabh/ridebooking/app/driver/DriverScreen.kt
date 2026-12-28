@@ -6,22 +6,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,13 +38,17 @@ import com.saurabh.ridebooking.app.data.Ride
 import com.saurabh.ridebooking.app.data.RideRequest
 import com.saurabh.ridebooking.app.data.RideStatus
 import com.saurabh.ridebooking.app.data.RiderProfile
+import com.saurabh.ridebooking.app.map.RideMap
+import com.saurabh.ridebooking.app.places.LOCATION_REFUSED
 import com.saurabh.ridebooking.app.places.PlacePicker
+import com.saurabh.ridebooking.app.places.WatchPhoneLocation
 import com.saurabh.ridebooking.app.places.placeName
+import com.saurabh.ridebooking.app.places.rememberLocationPermission
 import com.saurabh.ridebooking.app.ui.AppScreen
 import com.saurabh.ridebooking.app.ui.Fare
-import com.saurabh.ridebooking.app.ui.KeepFresh
 import com.saurabh.ridebooking.app.ui.MainButton
 import com.saurabh.ridebooking.app.ui.Notice
+import com.saurabh.ridebooking.app.ui.RatePerson
 import com.saurabh.ridebooking.app.ui.RouteLine
 import com.saurabh.ridebooking.app.ui.SecondaryButton
 import com.saurabh.ridebooking.app.ui.SupportingText
@@ -50,22 +58,25 @@ import com.saurabh.ridebooking.app.ui.ratingText
 private const val OTP_LENGTH = 6
 
 @Composable
-fun DriverScreen(viewModel: DriverViewModel, account: Account, topBar: @Composable () -> Unit) {
+fun DriverScreen(
+    viewModel: DriverViewModel,
+    account: Account,
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
     val stage by viewModel.stage.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
 
-    KeepFresh(viewModel)
-
-    AppScreen(topBar) {
+    AppScreen(topBar, bottomBar) {
         status.refreshError?.let { Notice(it, isError = true) }
         status.actionError?.let { Notice(it, isError = true, onDismiss = viewModel::dismissError) }
 
         when (val current = stage) {
             DriverStage.Loading -> if (status.refreshError == null) CircularProgressIndicator()
             is DriverStage.Waiting -> Waiting(current, account, status.busy, viewModel)
-            is DriverStage.Offered -> Offered(current.request, status.busy, viewModel)
+            is DriverStage.Offered -> Offered(current.request, account, status.busy, viewModel)
             is DriverStage.OnRide -> OnRide(current.ride, account, status.busy, viewModel)
-            is DriverStage.Finished -> Finished(current.ride, viewModel)
+            is DriverStage.Finished -> Finished(current.ride, account, status.busy, viewModel)
         }
     }
 }
@@ -96,26 +107,55 @@ private fun Waiting(
 @Composable
 private fun LocationRow(account: Account, busy: Boolean, viewModel: DriverViewModel) {
     var picking by rememberSaveable { mutableStateOf(false) }
-    Row(
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    val startSharing = rememberLocationPermission { granted ->
+        sharing = granted
+        problem = if (granted) null else LOCATION_REFUSED
+    }
+    if (sharing) {
+        WatchPhoneLocation(
+            onMove = viewModel::phoneMoved,
+            onProblem = { sharing = false; problem = it },
+        )
+    }
+
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            SupportingText("Your location")
-            Text(
-                account.driverLocation?.placeName() ?: "Not set from this phone",
-                style = MaterialTheme.typography.titleMedium,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SupportingText("Your location")
+                Text(
+                    account.driverLocation?.placeName() ?: "Not set from this phone",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            TextButton(onClick = { picking = true }, enabled = !busy && !sharing) { Text("Update") }
         }
-        TextButton(onClick = { picking = true }, enabled = !busy) { Text("Update") }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(sharing, role = Role.Switch) { on ->
+                    if (on) startSharing() else sharing = false
+                }
+                .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Follow this phone's location", Modifier.weight(1f))
+            Switch(sharing, onCheckedChange = null)
+        }
+        problem?.let { Notice(it, isError = true) }
     }
     if (picking) {
         PlacePicker(
             title = "Where are you?",
+            current = account.driverLocation,
             onPick = { picking = false; viewModel.setLocation(it) },
             onDismiss = { picking = false },
         )
@@ -123,11 +163,12 @@ private fun LocationRow(account: Account, busy: Boolean, viewModel: DriverViewMo
 }
 
 @Composable
-private fun Offered(request: RideRequest, busy: Boolean, viewModel: DriverViewModel) {
+private fun Offered(request: RideRequest, account: Account, busy: Boolean, viewModel: DriverViewModel) {
     Title("New ride request")
     Person(request.rider)
     Fare(request.fare, "Rider pays by ${request.paymentMethod.label.lowercase()}")
     RouteLine(request.pickupLocation.placeName(), request.dropLocation.placeName())
+    RideMap(request.pickupLocation, request.dropLocation, account.driverLocation)
     MainButton("Accept", { viewModel.accept(request.id) }, busy = busy)
     SecondaryButton("Decline", { viewModel.decline(request.id) }, enabled = !busy)
     SupportingText("If you don't answer in time, the request goes to another driver.")
@@ -142,6 +183,7 @@ private fun OnRide(ride: Ride, account: Account, busy: Boolean, viewModel: Drive
     if (waiting) StartRide(ride.id, busy, viewModel)
     Fare(ride.fare, "Rider pays by ${ride.paymentMethod.label.lowercase()}")
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
+    RideMap(ride.pickupLocation, ride.dropLocation, account.driverLocation)
     LocationRow(account, busy, viewModel)
     if (waiting) {
         SecondaryButton("Cancel ride", { viewModel.cancel(ride.id) }, enabled = !busy)
@@ -178,7 +220,7 @@ private fun StartRide(rideId: Long, busy: Boolean, viewModel: DriverViewModel) {
 }
 
 @Composable
-private fun Finished(ride: Ride, viewModel: DriverViewModel) {
+private fun Finished(ride: Ride, account: Account, busy: Boolean, viewModel: DriverViewModel) {
     Title("Ride finished")
     Fare(
         ride.fare,
@@ -186,6 +228,7 @@ private fun Finished(ride: Ride, viewModel: DriverViewModel) {
         else "By wallet, less the app's share",
     )
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
+    RatePerson(ride, driving = true, account, busy) { viewModel.rate(ride.id, it) }
     MainButton("Done", viewModel::leaveRide)
 }
 

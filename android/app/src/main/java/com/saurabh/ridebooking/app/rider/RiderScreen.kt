@@ -20,20 +20,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.saurabh.ridebooking.app.data.Account
 import com.saurabh.ridebooking.app.data.GeoPoint
 import com.saurabh.ridebooking.app.data.NewRideRequest
 import com.saurabh.ridebooking.app.data.PaymentMethod
 import com.saurabh.ridebooking.app.data.Ride
 import com.saurabh.ridebooking.app.data.RideStatus
+import com.saurabh.ridebooking.app.map.RideMap
 import com.saurabh.ridebooking.app.places.PlacePicker
 import com.saurabh.ridebooking.app.places.parseCoordinates
 import com.saurabh.ridebooking.app.places.placeName
 import com.saurabh.ridebooking.app.ui.AppScreen
 import com.saurabh.ridebooking.app.ui.Fare
-import com.saurabh.ridebooking.app.ui.KeepFresh
 import com.saurabh.ridebooking.app.ui.MainButton
 import com.saurabh.ridebooking.app.ui.Notice
 import com.saurabh.ridebooking.app.ui.Plate
+import com.saurabh.ridebooking.app.ui.RatePerson
 import com.saurabh.ridebooking.app.ui.RouteLine
 import com.saurabh.ridebooking.app.ui.SecondaryButton
 import com.saurabh.ridebooking.app.ui.SupportingText
@@ -41,13 +43,17 @@ import com.saurabh.ridebooking.app.ui.Title
 import com.saurabh.ridebooking.app.ui.ratingText
 
 @Composable
-fun RiderScreen(viewModel: RiderViewModel, topBar: @Composable () -> Unit) {
+fun RiderScreen(
+    viewModel: RiderViewModel,
+    account: Account,
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
     val stage by viewModel.stage.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val driverLocations by viewModel.driverLocations.collectAsStateWithLifecycle()
 
-    KeepFresh(viewModel)
-
-    AppScreen(topBar) {
+    AppScreen(topBar, bottomBar) {
         status.refreshError?.let { Notice(it, isError = true) }
         status.actionError?.let { Notice(it, isError = true, onDismiss = viewModel::dismissError) }
 
@@ -55,8 +61,8 @@ fun RiderScreen(viewModel: RiderViewModel, topBar: @Composable () -> Unit) {
             RiderStage.Loading -> if (status.refreshError == null) CircularProgressIndicator()
             is RiderStage.Choosing -> ChooseRide(current, status.busy, viewModel)
             is RiderStage.Searching -> Searching(current, status.busy, viewModel)
-            is RiderStage.OnRide -> OnRide(current.ride, status.busy, viewModel)
-            is RiderStage.Finished -> Finished(current.ride, viewModel)
+            is RiderStage.OnRide -> OnRide(current.ride, driverLocations[current.ride.id], status.busy, viewModel)
+            is RiderStage.Finished -> Finished(current.ride, account, status.busy, viewModel)
         }
     }
 }
@@ -82,6 +88,7 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
         onPickup = { picking = Stop.PICKUP },
         onDrop = { picking = Stop.DROP },
     )
+    if (pickup != null && drop != null) RideMap(pickup, drop)
 
     Text("Pay with")
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -108,6 +115,7 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
     picking?.let { stop ->
         PlacePicker(
             title = stop.title,
+            current = if (stop == Stop.PICKUP) pickup else drop ?: pickup,
             onPick = {
                 if (stop == Stop.PICKUP) pickupText = it.asText() else dropText = it.asText()
                 picking = null
@@ -129,7 +137,7 @@ private fun Searching(stage: RiderStage.Searching, busy: Boolean, viewModel: Rid
 }
 
 @Composable
-private fun OnRide(ride: Ride, busy: Boolean, viewModel: RiderViewModel) {
+private fun OnRide(ride: Ride, driverLocation: GeoPoint?, busy: Boolean, viewModel: RiderViewModel) {
     val driver = ride.driver
     val waiting = ride.rideStatus == RideStatus.CONFIRMED
 
@@ -150,6 +158,7 @@ private fun OnRide(ride: Ride, busy: Boolean, viewModel: RiderViewModel) {
             Text("Tell your driver this code to start the ride")
         }
     }
+    RideMap(ride.pickupLocation, ride.dropLocation, driverLocation)
     Fare(ride.fare, "To pay by ${ride.paymentMethod.label.lowercase()}")
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
     if (waiting) {
@@ -158,7 +167,7 @@ private fun OnRide(ride: Ride, busy: Boolean, viewModel: RiderViewModel) {
 }
 
 @Composable
-private fun Finished(ride: Ride, viewModel: RiderViewModel) {
+private fun Finished(ride: Ride, account: Account, busy: Boolean, viewModel: RiderViewModel) {
     Title("You've arrived")
     Fare(
         ride.fare,
@@ -166,5 +175,6 @@ private fun Finished(ride: Ride, viewModel: RiderViewModel) {
         else "Charged to your wallet",
     )
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
+    RatePerson(ride, driving = false, account, busy) { viewModel.rate(ride.id, it) }
     MainButton("Done", viewModel::leaveRide)
 }

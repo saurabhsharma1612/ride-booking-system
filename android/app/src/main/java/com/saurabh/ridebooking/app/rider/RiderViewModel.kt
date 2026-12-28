@@ -3,14 +3,18 @@ package com.saurabh.ridebooking.app.rider
 import com.saurabh.ridebooking.app.data.Account
 import com.saurabh.ridebooking.app.data.ApiClient
 import com.saurabh.ridebooking.app.data.ApiException
+import com.saurabh.ridebooking.app.data.GeoPoint
 import com.saurabh.ridebooking.app.data.LoggedOutException
 import com.saurabh.ridebooking.app.data.NewRideRequest
 import com.saurabh.ridebooking.app.data.RideRequest
 import com.saurabh.ridebooking.app.data.SessionStore
+import com.saurabh.ridebooking.app.live.LiveEvent
 import com.saurabh.ridebooking.app.ui.LiveViewModel
+import com.saurabh.ridebooking.app.ui.rateRide
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 class RiderViewModel(
     email: String,
@@ -20,6 +24,23 @@ class RiderViewModel(
 
     private val mutableStage = MutableStateFlow<RiderStage>(RiderStage.Loading)
     val stage: StateFlow<RiderStage> = mutableStage.asStateFlow()
+
+    private val mutableDriverLocations = MutableStateFlow<Map<Long, GeoPoint>>(emptyMap())
+
+    /** Where the driver of each ride is. Only live updates tell. */
+    val driverLocations: StateFlow<Map<Long, GeoPoint>> = mutableDriverLocations.asStateFlow()
+
+    override val liveUpdates = api.liveUpdates(email, "/rider/updates")
+
+    override fun onLiveEvent(event: LiveEvent) {
+        when (event) {
+            is LiveEvent.Connected ->
+                mutableDriverLocations.value = event.driverLocations.associate { it.rideId to it.location }
+            is LiveEvent.DriverMoved ->
+                mutableDriverLocations.update { it + (event.moved.rideId to event.moved.location) }
+            LiveEvent.Changed -> {}
+        }
+    }
 
     private val account: Account?
         get() = store.session.value.accounts.find { it.email == email }
@@ -76,6 +97,9 @@ class RiderViewModel(
         api.cancelRideAsRider(email, id)
         leaveRide()
     }
+
+    fun rate(rideId: Long, stars: Int) =
+        act { rateRide(api, store, email, driving = false, rideId, stars) }
 
     /** Goes back to choosing a ride, once the rider has seen how the last one ended. */
     fun leaveRide() {

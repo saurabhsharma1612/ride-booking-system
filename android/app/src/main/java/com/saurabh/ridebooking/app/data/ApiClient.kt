@@ -1,8 +1,19 @@
 package com.saurabh.ridebooking.app.data
 
+import com.saurabh.ridebooking.app.live.LiveEvent
+import com.saurabh.ridebooking.app.live.parseLiveEvent
+import java.io.IOException
+import java.time.Duration
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 import okhttp3.Call
@@ -13,10 +24,9 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.io.IOException
-import java.time.Duration
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import okhttp3.sse.EventSource
+import okhttp3.sse.EventSourceListener
+import okhttp3.sse.EventSources
 
 /** A request the backend refused, with a message fit to show. */
 open class ApiException(val status: Int, message: String) : Exception(message)
@@ -45,6 +55,10 @@ class ApiClient(
         // Requesting a ride waits for the routing server first.
         .readTimeout(Duration.ofSeconds(15))
         .build()
+
+    // The backend sends a sign of life every 15 seconds, so a longer silence
+    // means that the connection is gone.
+    private val streaming = http.newBuilder().readTimeout(Duration.ofSeconds(40)).build()
 
     /** Succeeds if a ride booking backend answers at [address]. */
     suspend fun checkServer(address: String) {
@@ -121,6 +135,64 @@ class ApiClient(
         put("/driver/rides/$id/cancel", email)
 
     suspend fun endRide(email: String, id: Long): Ride = put("/driver/rides/$id/end", email)
+
+    suspend fun rateDriver(email: String, rideId: Long, stars: Int): DriverProfile =
+        put("/rider/rides/$rideId/rate-driver?rating=$stars", email)
+
+    suspend fun rateRider(email: String, rideId: Long, stars: Int): RiderProfile =
+        put("/driver/rides/$rideId/rate-rider?rating=$stars", email)
+
+    suspend fun wallet(email: String): Wallet = get("/wallet", email)
+
+    /** Newest first. */
+    suspend fun transactions(email: String, page: Int, size: Int): Page<WalletTransaction> =
+        get("/wallet/transactions?page=$page&size=$size", email)
+
+    suspend fun topUp(email: String, amount: Double): Wallet =
+        call("POST", "/wallet/top-up", email, TopUpBody(amount))
+
+    /**
+     * Follows [path] until the connection ends, which the backend does every 30
+     * minutes. Throws if it could not be opened or was lost.
+     */
+    fun liveUpdates(email: String, path: String): Flow<LiveEvent> = callbackFlow {
+        val request = Request.Builder()
+            .url(serverAddress() + path)
+            .header("Authorization", "Bearer ${tokenOf(email)}")
+            .build()
+
+        val source = EventSources.createFactory(streaming).newEventSource(
+            request,
+            object : EventSourceListener() {
+                override fun onEvent(
+                    eventSource: EventSource,
+                    id: String?,
+                    type: String?,
+                    data: String,
+                ) {
+                    try {
+                        trySendBlocking(parseLiveEvent(type, data))
+                    } catch (e: SerializationException) {
+                        close(e)
+                    }
+                }
+
+                override fun onClosed(eventSource: EventSource) {
+                    close()
+                }
+
+                override fun onFailure(
+                    eventSource: EventSource,
+                    t: Throwable?,
+                    response: Response?,
+                ) {
+                    val status = response?.code ?: 0
+                    close(ApiException(status, t?.message ?: "Live updates answered with $status."))
+                }
+            },
+        )
+        awaitClose { source.cancel() }
+    }
 
     /** Newest first. The backend returns rides in no fixed order, so all are needed. */
     private suspend fun allRides(path: String, email: String): List<Ride> {

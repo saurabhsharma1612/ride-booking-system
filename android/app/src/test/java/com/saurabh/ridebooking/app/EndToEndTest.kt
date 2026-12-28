@@ -6,17 +6,23 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -84,8 +90,7 @@ class EndToEndTest {
         switchTo("Test Rider")
         waitFor("Your driver is coming")
         picture("rider-otp")
-        val otp = compose.onNode(hasText(Regex("[0-9]{6}"))).fetchSemanticsNode()
-            .config[SemanticsProperties.Text].single().text
+        val otp = readOtp()
 
         switchTo("Test Driver")
         waitFor("Pick up your rider")
@@ -103,9 +108,15 @@ class EndToEndTest {
 
         switchTo("Test Rider")
         waitFor("You've arrived")
+        compose.onNodeWithContentDescription("4 stars").performScrollTo().performClick()
         picture("rider-finished")
+        tap("Send rating")
+        waitFor("You've rated Test Driver.")
         tap("Done")
         waitFor("Where to?")
+        tap("History")
+        waitFor("You've rated Test Driver.")
+        picture("history")
     }
 
     @Test
@@ -129,6 +140,83 @@ class EndToEndTest {
         tap("Switch to riding")
         waitFor("Where to?")
     }
+
+    @Test
+    fun `a wallet ride is paid from money that was added`() {
+        startRide(payBy = "Wallet")
+        tap("End ride")
+        waitFor("Ride finished")
+        switchTo("Test Rider")
+        waitFor("Charged to your wallet")
+
+        compose.onNode(hasText("Wallet") and hasClickAction()).performClick()
+        waitFor("Activity")
+        type("Amount to add", "250.50")
+        tap("Add money")
+        waitFor("+₹250.50")
+        assertTrue(compose.onAllNodesWithText("Paid for ride", substring = true).fetchSemanticsNodes().isNotEmpty())
+        picture("wallet")
+    }
+
+    /** Needs a backend with live updates. */
+    @Test
+    fun `the rider sees where the driver is`() {
+        startRide(payBy = "Cash")
+        tap("Update")
+        tap("Indiranagar")
+        waitFor("Indiranagar")
+        switchTo("Test Rider")
+        waitFor("You're on your way")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasContentDescription("Map with pickup, drop-off and driver"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        picture("rider-map")
+        switchTo("Test Driver")
+        tap("End ride")
+        waitFor("Ride finished")
+    }
+
+    @Test
+    fun `a pickup can be chosen on the map`() {
+        tap("Test rider")
+        waitFor("Where to?")
+        compose.onNodeWithContentDescription("Change Pickup").performClick()
+        tap("Choose on the map")
+        waitFor("Use this place")
+        picture("map-picker", isRoot() and hasAnyDescendant(hasText("Use this place")))
+        tap("Use this place")
+        // The middle of the map, to the nearest pixel
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(Regex("12\\.97\\d+, 77\\.59\\d+"))).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Leaves the driver's side open with the ride started. */
+    private fun startRide(payBy: String) {
+        tap("Test driver")
+        waitFor("You're online")
+        tap("Account")
+        tap("Add another account")
+        tap("Test rider")
+        chooseRoute()
+        compose.onAllNodesWithText(payBy).onFirst().performScrollTo().performClick()
+        tap("Request ride")
+        waitFor("Finding you a driver")
+        switchTo("Test Driver")
+        tap("Accept")
+        waitFor("Pick up your rider")
+        switchTo("Test Rider")
+        waitFor("Your driver is coming")
+        val otp = readOtp()
+        switchTo("Test Driver")
+        waitFor("Pick up your rider")
+        enterOtp(otp)
+        waitFor("Ride in progress")
+    }
+
+    private fun readOtp() = compose.onNode(hasText(Regex("[0-9]{6}"))).fetchSemanticsNode()
+        .config[SemanticsProperties.Text].single().text
 
     private fun switchTo(name: String) {
         tap("Account")
@@ -160,17 +248,19 @@ class EndToEndTest {
     }
 
     private fun tap(text: String) {
-        waitFor(text)
+        compose.waitUntil(20_000) {
+            compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         val node = compose.onAllNodesWithText(text).onLast()
         val _ = runCatching { node.performScrollTo() }
         node.performClick()
         compose.waitForIdle()
     }
 
-    private fun picture(name: String) {
+    private fun picture(name: String, root: SemanticsMatcher = isRoot()) {
         compose.waitForIdle()
         val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
-        val image = compose.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
+        val image = compose.onAllNodes(root).onLast().captureToImage().asAndroidBitmap()
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

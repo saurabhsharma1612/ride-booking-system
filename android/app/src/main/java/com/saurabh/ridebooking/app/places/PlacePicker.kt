@@ -32,13 +32,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.saurabh.ridebooking.app.data.GeoPoint
+import com.saurabh.ridebooking.app.map.MapPicker
 import com.saurabh.ridebooking.app.ui.MainButton
 import com.saurabh.ridebooking.app.ui.Notice
+import com.saurabh.ridebooking.app.ui.SecondaryButton
 import com.saurabh.ridebooking.app.ui.Title
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlacePicker(title: String, onPick: (GeoPoint) -> Unit, onDismiss: () -> Unit) {
+fun PlacePicker(
+    title: String,
+    current: GeoPoint?,
+    onPick: (GeoPoint) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var onMap by remember { mutableStateOf(false) }
     var coordinates by remember { mutableStateOf("") }
     var finding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -54,6 +62,11 @@ fun PlacePicker(title: String, onPick: (GeoPoint) -> Unit, onDismiss: () -> Unit
         val point = parseCoordinates(coordinates)
         if (point != null) onPick(point)
         else error = "Enter latitude and longitude, for example 12.9716, 77.5946"
+    }
+
+    if (onMap) {
+        MapPicker(title, current, onPick, onDismiss = { onMap = false })
+        return
     }
 
     ModalBottomSheet(
@@ -75,6 +88,7 @@ fun PlacePicker(title: String, onPick: (GeoPoint) -> Unit, onDismiss: () -> Unit
                 error = null
                 findPhone()
             }, busy = finding)
+            SecondaryButton("Choose on the map", { onMap = true })
             Column {
                 KnownPlaces.forEach { place ->
                     Text(

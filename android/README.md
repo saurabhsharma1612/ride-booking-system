@@ -1,6 +1,6 @@
 # Ride Booking for Android
 
-An Android app for trying out the ride booking backend from a phone. Riders can sign up, log in, request a ride, see the fare and the OTP, and cancel. Drivers can go online, accept or decline requests, start a ride with the OTP and end it.
+An Android app for trying out the ride booking backend from a phone. Riders can sign up, log in, request a ride, see the fare and the OTP, and cancel. Drivers can go online, accept or decline requests, start a ride with the OTP and end it. Both have a map, ratings, a ride history and a wallet.
 
 It needs Android 8 or newer. The backend has to run on a PC that is on the same Wi-Fi as the phone.
 
@@ -44,7 +44,9 @@ In the Android emulator on the same PC, the address is `10.0.2.2`.
 3. Choose **MG Road** as the pickup and **Koramangala** as the drop-off, and tap **Request ride**.
 4. Tap **Account**, then **Switch to Test Driver**, and accept the request within 2 minutes.
 5. Switch to the rider to see the code, then back to the driver to enter it and start the ride.
-6. Tap **End ride**. Both accounts show the fare.
+6. Tap **End ride**. Both accounts show the fare and can rate each other.
+
+To see the driver move on the rider's map, tap **Update** next to **Your location** on the driver's side during the ride and choose another place. This needs a backend with [live updates](../README.md#live-updates).
 
 With two phones, or a phone and an emulator, log in as the rider on one and the driver on the other.
 
@@ -54,6 +56,11 @@ To use your own accounts, sign up twice. In one of them, tap **Account**, then *
 
 - Several accounts can stay logged in. **Account** at the top switches between them.
 - The quick choices for pickup and drop-off are in Bengaluru, because the backend's test driver is there. A driver is only found within 10 km of the pickup.
+- **Follow this phone's location** on the driver's side sends the phone's real position while the app is open. Leave it off to test with places in Bengaluru, because riders only find drivers within 10 km.
+- With live updates, changes show up at once. With a backend that doesn't have them, the app checks every 3 seconds and the rider's map leaves out the driver.
+- There are no notifications, so keep the app open to see new requests.
+- Map images come from OpenStreetMap, so the phone needs internet access for them. Its public server is meant for light use, so use a paid or own map server before giving the app to many people.
+- Times in the history and wallet are on the backend's clock. In Docker that is usually UTC, which is 5 hours 30 minutes behind India.
 - The fare appears after requesting, because the backend has no way to ask for a price first.
 - Traffic to the backend is not encrypted, and builds are signed with the test key in this folder. Both are only meant for testing.
 

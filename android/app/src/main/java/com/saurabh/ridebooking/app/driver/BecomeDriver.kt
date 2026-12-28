@@ -52,6 +52,7 @@ fun BecomeDriverScreen(viewModel: BecomeDriverViewModel, topBar: @Composable () 
     if (picking) {
         PlacePicker(
             title = "Where are you?",
+            current = null,
             onPick = { picking = false; viewModel.becomeDriver(it) },
             onDismiss = { picking = false },
         )

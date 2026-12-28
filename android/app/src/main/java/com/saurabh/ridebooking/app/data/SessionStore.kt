@@ -28,6 +28,8 @@ data class Account(
     val drivenRideId: Long? = null,
     /** Where this phone last told the backend the driver is. It can't be read back. */
     val driverLocation: GeoPoint? = null,
+    /** Rides this account has rated. The backend doesn't say, so the app remembers. */
+    val ratedRideIds: Set<Long> = emptySet(),
 )
 
 @Serializable

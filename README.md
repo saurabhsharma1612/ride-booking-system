@@ -1,8 +1,208 @@
-# ride-booking-system
-Backend ride-booking application built with Spring Boot, PostgreSQL, and REST APIs.
+# Ride Booking System
 
+A REST API for booking rides, built with Spring Boot and PostgreSQL. Riders request a ride, nearby drivers are offered it one at a time, and the fare is paid in cash or from an in-app wallet.
 
-## Road distance for fares
+The project is in development. It has no user interface, and no real payment provider is connected yet.
+
+## Features
+
+- **Accounts:** signup, login with JWT, and separate rider and driver roles. A rider can also become a driver.
+- **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that isn't answered in time moves to the next driver.
+- **Fares:** based on road distance, with optional surge pricing.
+- **Ride OTP:** the driver needs the rider's 6-digit code to start the ride.
+- **Payments:** cash or wallet. The app keeps a commission on wallet fares and pays the rest to the driver.
+- **Ratings:** riders and drivers rate each other after a ride.
+
+**Built with:** Java 21, Spring Boot 4, Spring Security, Spring Data JPA, Hibernate Spatial, PostgreSQL with PostGIS, and Maven.
+
+## Getting started
+
+You need Java 21 and either Docker or your own PostgreSQL with PostGIS. Maven is included through the wrapper.
+
+### 1. Get the code
+
+```bash
+git clone https://github.com/saurabhsharma1612/ride-booking-system.git
+cd ride-booking-system
+```
+
+### 2. Start the database
+
+With Docker:
+
+```bash
+docker run --name ride-booking-postgis -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=ride_booking_db -p 5432:5432 -d postgis/postgis:16-3.4
+```
+
+With your own PostgreSQL, create a database called `ride_booking_db` and run `CREATE EXTENSION postgis;` in it. The app connects to `localhost:5432` as the user `postgres`.
+
+The app creates its tables when it starts.
+
+### 3. Run the app
+
+Two environment variables are required:
+
+| Variable | Value |
+| --- | --- |
+| `DB_PASSWORD` | Password of the `postgres` database user |
+| `JWT_SECRET` | Base64 text that decodes to at least 32 random bytes. It signs the login tokens, so keep it private. |
+
+The commands below generate a new `JWT_SECRET` each time. Reuse the same value if you want logins to survive a restart.
+
+**Windows (PowerShell)**
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+$env:DB_PASSWORD = "postgres"
+$env:SPRING_PROFILES_ACTIVE = "dev"
+.\mvnw.cmd spring-boot:run
+```
+
+**Linux or macOS**
+
+```bash
+export JWT_SECRET=$(openssl rand -base64 32)
+export DB_PASSWORD=postgres
+export SPRING_PROFILES_ACTIVE=dev
+sh mvnw spring-boot:run
+```
+
+The API is then available at `http://localhost:8080`.
+
+### Test accounts
+
+The `dev` profile adds two accounts, turns on simulated wallet top-ups and gives drivers longer to accept a request. Each start resets both accounts' ratings, the rider's wallet balance, and the driver's location and availability. Use this profile for development only.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Rider, with 1000 in the wallet | `rider.test@example.com` | `Rider@123` |
+| Driver, in central Bengaluru | `driver.test@example.com` | `Driver@123` |
+
+## Try a ride
+
+Use any API client, such as Postman. Log in as each test account, then send its token with every request as `Authorization: Bearer <accessToken>`.
+
+1. **Log in** with `POST /auth/login`. The response contains the `accessToken`.
+
+   ```json
+   { "email": "rider.test@example.com", "password": "Rider@123" }
+   ```
+
+2. **Rider requests a ride** with `POST /rider/ride/request`. The response contains the request's `id` and the fare.
+
+   ```json
+   {
+     "pickupLocation": { "latitude": 12.9716, "longitude": 77.5946 },
+     "dropLocation": { "latitude": 12.9352, "longitude": 77.6245 },
+     "paymentMethod": "WALLET"
+   }
+   ```
+
+3. **Driver accepts it** with `PUT /driver/ride-requests/{rideRequestId}/accept`. The response contains the ride's `id`, which is separate from the request's.
+4. **Rider reads the OTP** from `GET /rider/rides`.
+5. **Driver starts the ride** with `PUT /driver/rides/{rideId}/start`, using the rider's code.
+
+   ```json
+   { "otp": "123456" }
+   ```
+
+6. **Driver ends the ride** with `PUT /driver/rides/{rideId}/end`. The fare is paid at this point.
+7. **Both leave a rating** with the `rate-driver` and `rate-rider` endpoints below.
+
+## API
+
+### Accounts
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/auth/signup` | Public | Create a rider account with `name`, `email` and `password` (8 to 72 characters) |
+| POST | `/auth/login` | Public | Get an access token, valid for 24 hours |
+| POST | `/auth/driver/onboard` | Rider | Also become a driver. Send `currentLocation` with `latitude` and `longitude`. |
+
+### Rider
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/rider/profile` | View your profile |
+| POST | `/rider/ride/request` | Request a ride. `paymentMethod` is `CASH` or `WALLET`. |
+| GET | `/rider/ride/request/{rideRequestId}` | Check the status of a request |
+| GET | `/rider/rides` | List your rides, including the OTP of a ride that hasn't started |
+| PUT | `/rider/rides/{rideId}/cancel` | Cancel an accepted ride before it starts |
+| PUT | `/rider/rides/{rideId}/rate-driver?rating=5` | Rate the driver from 1 to 5 after the ride |
+
+### Driver
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/driver/profile` | View your profile |
+| GET | `/driver/ride-requests` | See the request currently offered to you |
+| PUT | `/driver/ride-requests/{rideRequestId}/accept` | Accept the request |
+| GET | `/driver/rides` | List your rides |
+| PUT | `/driver/rides/{rideId}/start` | Start the ride with the rider's `otp` |
+| PUT | `/driver/rides/{rideId}/end` | End the ride and take payment |
+| PUT | `/driver/rides/{rideId}/rate-rider?rating=5` | Rate the rider from 1 to 5 after the ride |
+
+### Wallet
+
+Available to riders and drivers.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/wallet` | View your balance and any unpaid amount |
+| GET | `/wallet/transactions` | List your transactions, newest first |
+| POST | `/wallet/top-up` | Add credit with an `amount` from 1 to 10000. No money is charged. Only works in the `dev` profile. |
+
+The ride and transaction lists accept `page` (from 0) and `size` (1 to 100, default 10).
+
+### Statuses
+
+- **Ride request:** `PENDING` while looking for a driver, `ASSIGNED` when offered to one, then `CONFIRMED` when accepted or `EXPIRED` if nobody accepts.
+- **Ride:** `CONFIRMED`, then `ONGOING`, then `ENDED`. A `CONFIRMED` ride can become `CANCELLED`.
+
+### Errors
+
+Errors have this form:
+
+```json
+{ "timestamp": "2026-01-01T10:00:00", "status": 400, "message": "Incorrect OTP" }
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | The request is invalid |
+| 401 | Wrong email or password |
+| 403 | You aren't allowed to do this. The response body is empty if the token is missing or invalid. |
+| 404 | Not found |
+| 409 | Not possible in the current state, such as rating a ride that hasn't ended |
+
+## How it works
+
+### Driver matching
+
+A driver is offered one request at a time. If they don't accept in time, the request goes to the next matching driver, and each driver is offered the same request only once. While no driver is free, the app keeps looking. When the wait limit is reached the request becomes `EXPIRED`, though a driver who already has the offer keeps their full time to accept it.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `ride.matching-strategy` | `nearest` | `nearest` looks within 10 km of the pickup. `highest-rated` looks within 15 km. |
+| `ride.request.driver-response-timeout` | `30s` (`2m` in the `dev` profile) | How long each driver has to accept |
+| `ride.request.max-wait` | `5m` | How long to look for a driver before the request expires |
+| `ride.request.check-interval` | `5s` | How often waiting requests are checked |
+
+### Fares and payments
+
+The fare is 50 plus 15 per kilometre.
+
+A wallet ride can only be requested if the balance covers the fare and no earlier ride is unpaid. If the balance has dropped by the time the ride ends, the fare stays unpaid until the rider tops up.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `ride.pricing-strategy` | `default` | `surge` multiplies every fare by the surge multiplier |
+| `ride.surge-multiplier` | `1.5` | Multiplier for surge pricing |
+| `ride.commission-percent` | `10` | Percentage of each wallet fare the app keeps |
+
+### Road distance
 
 Fares use the driving distance from an [OSRM](https://project-osrm.org) routing server. If the server can't be reached or finds no route, the distance is estimated as the straight line multiplied by `osrm.fallback-factor`, and a warning is logged.
 
@@ -16,16 +216,18 @@ Fares use the driving distance from an [OSRM](https://project-osrm.org) routing 
 
 The default is a public demo server, suitable for development only. Its [usage policy](https://routing.openstreetmap.de/about.html) allows at most one request per second, forbids heavy usage and requires OpenStreetMap attribution. It also receives each ride's pickup and drop-off coordinates. Before going live, run [your own OSRM server](https://github.com/Project-OSRM/osrm-backend) and set `OSRM_BASE_URL` to its address.
 
-## Unanswered ride requests
+Change any of these properties in `src/main/resources/application.properties`.
 
-A driver is offered one request at a time. If they don't accept in time, the request goes to the next matching driver, and each driver is offered the same request only once. While no driver is free, the app keeps looking. When the wait limit is reached the request becomes `EXPIRED`, though a driver who already has the offer keeps their full time to accept it.
+### Existing databases
 
-Riders can follow a request with `GET /rider/ride/request/{rideRequestId}`.
+The `dev` profile updates the database to allow the `EXPIRED` status. An existing database used without that profile needs the constraint change in `src/main/resources/schema-dev.sql` applied once.
 
-| Property | Default | Meaning |
-| --- | --- | --- |
-| `ride.request.driver-response-timeout` | `30s` (`2m` in the `dev` profile) | How long each driver has to accept |
-| `ride.request.max-wait` | `5m` | How long to look for a driver before the request expires |
-| `ride.request.check-interval` | `5s` | How often waiting requests are checked |
+## Tests
 
-The `dev` profile updates the database to allow the `EXPIRED` status. An existing database used without that profile needs the constraint change in `schema-dev.sql` applied once.
+One test starts the whole app, so the database must be running and both environment variables must be set. It uses the `dev` profile, which resets the test accounts.
+
+```bash
+sh mvnw test
+```
+
+On Windows, use `.\mvnw.cmd test`.

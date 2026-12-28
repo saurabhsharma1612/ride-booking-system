@@ -48,7 +48,8 @@ class DriverAcceptanceTest {
                 rideService,
                 mock(RatingService.class),
                 rideRequestRepository,
-                mock(PaymentService.class)
+                mock(PaymentService.class),
+                new GeometryFactory()
         );
 
         User user = new User();
@@ -91,7 +92,8 @@ class DriverAcceptanceTest {
                 rideService,
                 mock(RatingService.class),
                 rideRequestRepository,
-                mock(PaymentService.class)
+                mock(PaymentService.class),
+                new GeometryFactory()
         );
 
         User user = new User();

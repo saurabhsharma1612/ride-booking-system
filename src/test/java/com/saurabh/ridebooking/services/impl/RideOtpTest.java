@@ -88,6 +88,7 @@ class RideOtpTest {
         RideRequestRepository rideRequestRepository = mock(RideRequestRepository.class);
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(driverRepository.findByUser(user)).thenReturn(Optional.of(driver));
+        when(driverRepository.findByUserForUpdate(user)).thenReturn(Optional.of(driver));
         when(riderRepository.findByUser(user)).thenReturn(Optional.of(rider));
         when(rideRepository.findById(9L)).thenReturn(Optional.of(ride));
         when(rideRepository.save(ride)).thenReturn(ride);
@@ -110,7 +111,8 @@ class RideOtpTest {
                                 rideService,
                                 mock(RatingService.class),
                                 rideRequestRepository,
-                                mock(PaymentService.class)
+                                mock(PaymentService.class),
+                                new GeometryFactory()
                         )),
                         new RiderController(new RiderServiceImpl(
                                 riderRepository,

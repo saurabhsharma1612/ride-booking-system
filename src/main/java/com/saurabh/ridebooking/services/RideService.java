@@ -13,6 +13,14 @@ public interface RideService {
 
     Ride getRideById(Long rideId);
 
+    /**
+     * Locks the ride's driver before reading the ride, so that the rider and
+     * the driver cannot change the same ride at once.
+     */
+    Ride getRideByIdForUpdate(Long rideId);
+
+    boolean hasActiveRide(Driver driver);
+
     RideRequest matchWithDrivers(RideRequestDto rideRequestDto);
 
     /**
@@ -21,6 +29,19 @@ public interface RideService {
      * its current driver still has time to accept.
      */
     void handleUnansweredRequest(Long rideRequestId);
+
+    /**
+     * Takes an offered request away from its current driver, who is not offered
+     * it again, and offers it to the next one. The caller must hold the
+     * request's lock.
+     */
+    void moveToNextDriver(RideRequest rideRequest);
+
+    /**
+     * Looks for another driver after the driver of an accepted ride cancelled.
+     * The rider's request gets the full waiting time again.
+     */
+    void findReplacementDriver(Ride cancelledRide);
 
     Ride createNewRide(RideRequest rideRequest, Driver driver);
 

@@ -78,6 +78,14 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     @Query("SELECT d FROM Driver d WHERE d.user = :user")
     Optional<Driver> findByUserForUpdate(User user);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT d
+        FROM Driver d
+        WHERE d.id = (SELECT r.driver.id FROM Ride r WHERE r.id = :rideId)
+        """)
+    Optional<Driver> findByRideIdForUpdate(Long rideId);
+
     // A lock timeout of -2 means SKIP LOCKED: a driver another transaction is
     // working with is left out instead of waited for.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

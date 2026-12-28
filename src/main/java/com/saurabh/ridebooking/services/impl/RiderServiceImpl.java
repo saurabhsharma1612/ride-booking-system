@@ -179,7 +179,7 @@ public class RiderServiceImpl implements RiderService {
 
     @Override
     @Transactional
-    public RideDto cancelRide(Long rideId) {
+    public RiderRideDto cancelRide(Long rideId) {
 
         Rider rider = getCurrentRider();
 
@@ -241,7 +241,7 @@ public class RiderServiceImpl implements RiderService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponseDto<RideDto> getAllMyRides(
+    public PageResponseDto<RiderRideDto> getAllMyRides(
             int page,
             int size
     ) {
@@ -280,12 +280,12 @@ public class RiderServiceImpl implements RiderService {
                 );
     }
 
-    private RideDto toRideDto(Ride ride) {
+    private RiderRideDto toRideDto(Ride ride) {
 
-        RideDto rideDto =
+        RiderRideDto rideDto =
                 modelMapper.map(
                         ride,
-                        RideDto.class
+                        RiderRideDto.class
                 );
 
         rideDto.setPickupLocation(
@@ -298,6 +298,13 @@ public class RiderServiceImpl implements RiderService {
                 GeometryUtils.toLocationDto(
                         ride.getDropOffLocation()
                 )
+        );
+
+        // The code is only useful until the driver starts the ride.
+        rideDto.setOtp(
+                ride.getRideStatus() == RideStatus.CONFIRMED
+                        ? ride.getOtp()
+                        : null
         );
 
         return rideDto;

@@ -2,9 +2,9 @@ package com.saurabh.ridebooking.controllers;
 
 import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
-import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RideRequestDto;
 import com.saurabh.ridebooking.dto.RiderDto;
+import com.saurabh.ridebooking.dto.RiderRideDto;
 import com.saurabh.ridebooking.services.RiderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -51,7 +51,7 @@ public class RiderController {
 
     @GetMapping("/rides")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<PageResponseDto<RideDto>> getAllMyRides(
+    public ResponseEntity<PageResponseDto<RiderRideDto>> getAllMyRides(
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page must be zero or greater") int page,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "Size must be at least 1")
             @Max(value = 100, message = "Size must not exceed 100") int size
@@ -64,11 +64,11 @@ public class RiderController {
 
     @PutMapping("/rides/{rideId}/cancel")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<RideDto> cancelRide(
+    public ResponseEntity<RiderRideDto> cancelRide(
             @PathVariable Long rideId
     ) {
 
-        RideDto response =
+        RiderRideDto response =
                 riderService.cancelRide(rideId);
 
         return ResponseEntity.ok(response);

@@ -1,0 +1,183 @@
+package com.saurabh.ridebooking.app.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.time.Duration
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** A request the backend refused, with a message fit to show. */
+open class ApiException(val status: Int, message: String) : Exception(message)
+
+/** The login has expired or is no longer known to the backend. */
+class LoggedOutException : ApiException(403, "Your login has expired. Log in again.")
+
+/** The backend could not be reached at all. */
+class UnreachableException(address: String, cause: Throwable) : Exception(
+    "Can't reach $address. Check that the backend is running and that this phone is on the same Wi-Fi.",
+    cause,
+)
+
+/** The backend's REST API, as described in the repository's README. */
+class ApiClient(
+    private val serverAddress: () -> String,
+    private val token: (email: String) -> String?,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(Duration.ofSeconds(5))
+        // Requesting a ride waits for the routing server first.
+        .readTimeout(Duration.ofSeconds(15))
+        .build()
+
+    /** Succeeds if a ride booking backend answers at [address]. */
+    suspend fun checkServer(address: String) {
+        val request = Request.Builder().url("$address/rider/profile").build()
+        execute(request, address) { response ->
+            // Without a login this page is refused, which proves it is there.
+            if (response.code != 401 && response.code != 403) {
+                throw ApiException(
+                    response.code,
+                    "Something answered at $address, but it isn't the ride booking backend.",
+                )
+            }
+        }
+    }
+
+    suspend fun signUp(body: SignupBody): User = call("POST", "/auth/signup", null, body)
+
+    /** Logs in and finds out who the account belongs to. */
+    suspend fun logIn(email: String, password: String): Account {
+        val accessToken = call<LoginBody, LoginResult>(
+            "POST", "/auth/login", null, LoginBody(email, password),
+        ).accessToken
+        val user = findUser(accessToken)
+        return Account(user.name, user.email, user.roles, accessToken)
+    }
+
+    /** An account may have only one of the two profiles. */
+    private suspend fun findUser(accessToken: String): User = try {
+        send<RiderProfile>("GET", "/rider/profile", accessToken, null).user
+    } catch (e: ApiException) {
+        if (e is LoggedOutException || e.status != 403) throw e
+        send<DriverProfile>("GET", "/driver/profile", accessToken, null).user
+    }
+
+    suspend fun requestRide(email: String, body: NewRideRequest): RideRequest =
+        call("POST", "/rider/ride/request", email, body)
+
+    suspend fun rideRequest(email: String, id: Long): RideRequest =
+        get("/rider/ride/request/$id", email)
+
+    suspend fun cancelRideRequest(email: String, id: Long): RideRequest =
+        put("/rider/ride/request/$id/cancel", email)
+
+    suspend fun riderRides(email: String): List<Ride> = allRides("/rider/rides", email)
+
+    suspend fun cancelRideAsRider(email: String, id: Long): Ride =
+        put("/rider/rides/$id/cancel", email)
+
+    /** Newest first. The backend returns rides in no fixed order, so all are needed. */
+    private suspend fun allRides(path: String, email: String): List<Ride> {
+        val rides = mutableListOf<Ride>()
+        var number = 0
+        do {
+            val page = get<Page<Ride>>("$path?page=$number&size=100", email)
+            rides += page.content
+            number++
+        } while (number < page.totalPages)
+        return rides.distinctBy { it.id }.sortedByDescending { it.id }
+    }
+
+    private suspend inline fun <reified T> get(path: String, email: String): T =
+        send("GET", path, tokenOf(email), null)
+
+    private suspend inline fun <reified T> put(path: String, email: String): T =
+        send("PUT", path, tokenOf(email), ByteArray(0).toRequestBody())
+
+    private suspend inline fun <reified B, reified T> call(
+        method: String,
+        path: String,
+        email: String?,
+        body: B,
+    ): T = send(
+        method,
+        path,
+        email?.let(::tokenOf),
+        json.encodeToString(serializer<B>(), body).toRequestBody(JSON),
+    )
+
+    private fun tokenOf(email: String): String = token(email) ?: throw LoggedOutException()
+
+    private suspend inline fun <reified T> send(
+        method: String,
+        path: String,
+        accessToken: String?,
+        body: RequestBody?,
+    ): T {
+        val address = serverAddress()
+        val request = Request.Builder()
+            .url(address + path)
+            .method(method, body)
+            .apply { accessToken?.let { header("Authorization", "Bearer $it") } }
+            .build()
+
+        return execute(request, address) { response ->
+            val text = response.body.string()
+            if (!response.isSuccessful) throw errorFrom(response.code, text, accessToken != null)
+            if (T::class == Unit::class) Unit as T else json.decodeFromString<T>(text)
+        }
+    }
+
+    private suspend fun <T> execute(
+        request: Request,
+        address: String,
+        read: (Response) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(request).await().use(read)
+        } catch (e: IOException) {
+            throw UnreachableException(address, e)
+        }
+    }
+
+    private fun errorFrom(status: Int, text: String, hasToken: Boolean): ApiException {
+        // The backend sends no body when it doesn't accept the token itself.
+        if (hasToken && (status == 401 || (status == 403 && text.isBlank()))) {
+            return LoggedOutException()
+        }
+        val message = runCatching { json.decodeFromString<ErrorBody>(text).message }.getOrNull()
+        return ApiException(status, message ?: "The backend answered with error $status.")
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+    }
+}
+
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+
+        override fun onResponse(call: Call, response: Response) {
+            if (continuation.isActive) continuation.resume(response) else response.close()
+        }
+    })
+}

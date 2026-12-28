@@ -9,6 +9,7 @@ import com.saurabh.ridebooking.entities.WalletTransaction;
 import com.saurabh.ridebooking.entities.enums.TransactionMethod;
 import com.saurabh.ridebooking.entities.enums.TransactionType;
 import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
+import com.saurabh.ridebooking.repository.PaymentRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.repository.WalletRepository;
 import com.saurabh.ridebooking.repository.WalletTransactionRepository;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -30,6 +33,7 @@ public class WalletServiceImpl implements WalletService {
     private final UserRepository userRepository;
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository walletTransactionRepository;
+    private final PaymentRepository paymentRepository;
     private final PaymentService paymentService;
     private final boolean simulatedTopUpEnabled;
 
@@ -37,6 +41,7 @@ public class WalletServiceImpl implements WalletService {
             UserRepository userRepository,
             WalletRepository walletRepository,
             WalletTransactionRepository walletTransactionRepository,
+            PaymentRepository paymentRepository,
             PaymentService paymentService,
             @Value("${wallet.simulated-top-up-enabled:false}")
             boolean simulatedTopUpEnabled
@@ -44,6 +49,7 @@ public class WalletServiceImpl implements WalletService {
         this.userRepository = userRepository;
         this.walletRepository = walletRepository;
         this.walletTransactionRepository = walletTransactionRepository;
+        this.paymentRepository = paymentRepository;
         this.paymentService = paymentService;
         this.simulatedTopUpEnabled = simulatedTopUpEnabled;
     }
@@ -87,7 +93,18 @@ public class WalletServiceImpl implements WalletService {
             throw new IllegalStateException("Wallet top-up is not available");
         }
 
-        Wallet wallet = walletRepository.findByUserForUpdate(getCurrentUser())
+        User user = getCurrentUser();
+
+        // Unpaid rides are settled below, so lock their drivers' wallets too.
+        List<User> users = new ArrayList<>(
+                paymentRepository.findDriversAwaitingPaymentFrom(user)
+        );
+        users.add(user);
+        List<Wallet> lockedWallets = walletRepository.findByUsersForUpdate(users);
+
+        Wallet wallet = lockedWallets.stream()
+                .filter(locked -> locked.getUser().getId() == user.getId())
+                .findFirst()
                 .orElseThrow(this::walletNotFound);
 
         wallet.setBalance(MoneyUtils.round(
@@ -103,7 +120,7 @@ public class WalletServiceImpl implements WalletService {
         transaction.setTransactionId("SIMULATED-" + UUID.randomUUID());
         walletTransactionRepository.save(transaction);
 
-        paymentService.settleOutstandingPayments(wallet);
+        paymentService.settleOutstandingPayments(user, lockedWallets);
 
         return toWalletDto(wallet);
     }

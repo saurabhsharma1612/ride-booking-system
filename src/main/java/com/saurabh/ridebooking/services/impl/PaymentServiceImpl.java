@@ -15,9 +15,12 @@ import com.saurabh.ridebooking.repository.WalletRepository;
 import com.saurabh.ridebooking.repository.WalletTransactionRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.utils.MoneyUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -26,15 +29,24 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository walletTransactionRepository;
+    private final double commissionPercent;
 
     public PaymentServiceImpl(
             PaymentRepository paymentRepository,
             WalletRepository walletRepository,
-            WalletTransactionRepository walletTransactionRepository
+            WalletTransactionRepository walletTransactionRepository,
+            @Value("${ride.commission-percent}") double commissionPercent
     ) {
+        if (!(commissionPercent >= 0 && commissionPercent <= 100)) {
+            throw new IllegalArgumentException(
+                    "ride.commission-percent must be between 0 and 100"
+            );
+        }
+
         this.paymentRepository = paymentRepository;
         this.walletRepository = walletRepository;
         this.walletTransactionRepository = walletTransactionRepository;
+        this.commissionPercent = commissionPercent;
     }
 
     @Override
@@ -71,8 +83,13 @@ public class PaymentServiceImpl implements PaymentService {
             // The balance may have dropped since the ride was requested. The
             // driver must still be able to end the ride, so an uncovered
             // payment stays PENDING until the rider tops up.
-            walletRepository.findByUserForUpdate(ride.getRider().getUser())
-                    .ifPresent(wallet -> chargeIfCovered(wallet, payment));
+            transferIfCovered(
+                    payment,
+                    walletRepository.findByUsersForUpdate(List.of(
+                            ride.getRider().getUser(),
+                            ride.getDriver().getUser()
+                    ))
+            );
         } else {
             // Cash is handed to the driver when the ride ends.
             payment.setPaymentMethod(PaymentMethod.CASH);
@@ -98,41 +115,84 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public void settleOutstandingPayments(Wallet lockedWallet) {
+    public void settleOutstandingPayments(
+            User user,
+            Collection<Wallet> lockedWallets
+    ) {
 
         for (Payment payment :
                 paymentRepository.findByRide_Rider_UserAndPaymentStatusOrderById(
-                        lockedWallet.getUser(),
+                        user,
                         PaymentStatus.PENDING
                 )) {
-            if (!chargeIfCovered(lockedWallet, payment)) {
+            if (!transferIfCovered(payment, lockedWallets)) {
                 return;
             }
             paymentRepository.save(payment);
         }
     }
 
-    private boolean chargeIfCovered(Wallet wallet, Payment payment) {
+    private boolean transferIfCovered(
+            Payment payment,
+            Collection<Wallet> lockedWallets
+    ) {
 
-        if (wallet.getBalance() < payment.getAmount()) {
+        Ride ride = payment.getRide();
+        Wallet riderWallet = findWallet(lockedWallets, ride.getRider().getUser());
+        Wallet driverWallet = findWallet(lockedWallets, ride.getDriver().getUser());
+
+        if (riderWallet == null
+                || driverWallet == null
+                || riderWallet.getBalance() < payment.getAmount()) {
             return false;
         }
 
+        double commission = MoneyUtils.round(
+                payment.getAmount() * commissionPercent / 100
+        );
+
+        move(riderWallet, ride, TransactionType.DEBIT, payment.getAmount());
+        move(
+                driverWallet,
+                ride,
+                TransactionType.CREDIT,
+                MoneyUtils.round(payment.getAmount() - commission)
+        );
+
+        payment.setCommission(commission);
+        payment.setPaymentStatus(PaymentStatus.CONFIRMED);
+        return true;
+    }
+
+    private Wallet findWallet(Collection<Wallet> wallets, User user) {
+
+        return wallets.stream()
+                .filter(wallet -> wallet.getUser().getId() == user.getId())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void move(
+            Wallet wallet,
+            Ride ride,
+            TransactionType type,
+            double amount
+    ) {
+
         wallet.setBalance(MoneyUtils.round(
-                wallet.getBalance() - payment.getAmount()
+                type == TransactionType.CREDIT
+                        ? wallet.getBalance() + amount
+                        : wallet.getBalance() - amount
         ));
         walletRepository.save(wallet);
 
         WalletTransaction transaction = new WalletTransaction();
         transaction.setWallet(wallet);
-        transaction.setRide(payment.getRide());
-        transaction.setAmount(payment.getAmount());
-        transaction.setTransactionType(TransactionType.DEBIT);
+        transaction.setRide(ride);
+        transaction.setAmount(amount);
+        transaction.setTransactionType(type);
         transaction.setTransactionMethod(TransactionMethod.RIDE);
         transaction.setTransactionId(UUID.randomUUID().toString());
         walletTransactionRepository.save(transaction);
-
-        payment.setPaymentStatus(PaymentStatus.CONFIRMED);
-        return true;
     }
 }

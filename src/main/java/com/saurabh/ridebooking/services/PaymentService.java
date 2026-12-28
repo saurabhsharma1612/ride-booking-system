@@ -5,16 +5,18 @@ import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.User;
 import com.saurabh.ridebooking.entities.Wallet;
 
+import java.util.Collection;
+
 public interface PaymentService {
 
     /** Rejects a wallet ride the user cannot currently pay for. */
     void ensureWalletCanPay(User user, double fare);
 
-    /** Records the payment for a finished ride, charging the wallet if chosen. */
+    /** Records the payment for a finished ride, moving wallet money if chosen. */
     Payment payForRide(Ride ride);
 
     double getOutstandingAmount(User user);
 
-    /** Pays unpaid rides, oldest first. The wallet must already be locked. */
-    void settleOutstandingPayments(Wallet lockedWallet);
+    /** Pays the user's unpaid rides, oldest first, using already locked wallets. */
+    void settleOutstandingPayments(User user, Collection<Wallet> lockedWallets);
 }

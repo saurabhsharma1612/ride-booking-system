@@ -9,6 +9,7 @@ import com.saurabh.ridebooking.entities.enums.PaymentMethod;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
@@ -52,7 +53,8 @@ class RideRequestOwnershipTest {
                 fareSelector,
                 new GeometryFactory(),
                 mock(RideService.class),
-                mock(RatingService.class)
+                mock(RatingService.class),
+                mock(PaymentService.class)
         );
         User user = new User();
         user.setEmail("rider@example.com");

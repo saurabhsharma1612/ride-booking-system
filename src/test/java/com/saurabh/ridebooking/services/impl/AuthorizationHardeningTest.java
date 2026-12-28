@@ -12,6 +12,7 @@ import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +26,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -68,13 +70,15 @@ class AuthorizationHardeningTest {
         DriverRepository driverRepository = mock(DriverRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
         RideService rideService = mock(RideService.class);
+        PaymentService paymentService = mock(PaymentService.class);
         DriverServiceImpl driverService = new DriverServiceImpl(
                 driverRepository,
                 userRepository,
                 new ModelMapper(),
                 rideService,
                 mock(RatingService.class),
-                mock(RideRequestRepository.class)
+                mock(RideRequestRepository.class),
+                paymentService
         );
 
         User authenticatedUser = user(10L, "driver@example.com");
@@ -91,7 +95,7 @@ class AuthorizationHardeningTest {
         );
         when(userRepository.findByEmail("driver@example.com"))
                 .thenReturn(Optional.of(authenticatedUser));
-        when(driverRepository.findByUser(authenticatedUser))
+        when(driverRepository.findByUserForUpdate(authenticatedUser))
                 .thenReturn(Optional.of(authenticatedDriver));
         when(rideService.getRideById(42L)).thenReturn(ride);
 
@@ -99,6 +103,7 @@ class AuthorizationHardeningTest {
 
         verify(rideService).getRideById(42L);
         verifyNoMoreInteractions(rideService);
+        verifyNoInteractions(paymentService);
     }
 
     private User user(long id, String email) {

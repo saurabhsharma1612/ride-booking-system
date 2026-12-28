@@ -6,6 +6,7 @@ import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.RideRequest;
 import com.saurabh.ridebooking.entities.Rider;
 import com.saurabh.ridebooking.entities.User;
+import com.saurabh.ridebooking.entities.enums.PaymentMethod;
 import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.exceptions.ForbiddenException;
@@ -13,11 +14,13 @@ import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.services.RiderService;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import com.saurabh.ridebooking.utils.GeometryUtils;
+import com.saurabh.ridebooking.utils.MoneyUtils;
 import com.saurabh.ridebooking.utils.PaginationUtils;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.modelmapper.ModelMapper;
@@ -37,6 +40,7 @@ public class RiderServiceImpl implements RiderService {
     private final GeometryFactory geometryFactory;
     private final RideService rideService;
     private final RatingService ratingService;
+    private final PaymentService paymentService;
 
     public RiderServiceImpl(
             RiderRepository riderRepository,
@@ -46,7 +50,8 @@ public class RiderServiceImpl implements RiderService {
             RideFareCalculationStrategySelector fareCalculationStrategySelector,
             GeometryFactory geometryFactory,
             RideService rideService,
-            RatingService ratingService
+            RatingService ratingService,
+            PaymentService paymentService
     ) {
         this.riderRepository = riderRepository;
         this.userRepository = userRepository;
@@ -56,6 +61,7 @@ public class RiderServiceImpl implements RiderService {
         this.geometryFactory = geometryFactory;
         this.rideService = rideService;
         this.ratingService = ratingService;
+        this.paymentService = paymentService;
     }
 
     @Override
@@ -113,10 +119,15 @@ public class RiderServiceImpl implements RiderService {
                 RideRequestStatus.PENDING
         );
 
-        double fare =
+        double fare = MoneyUtils.round(
                 fareCalculationStrategySelector
                         .getStrategy()
-                        .calculateFare(rideRequestDto);
+                        .calculateFare(rideRequestDto)
+        );
+
+        if (rideRequest.getPaymentMethod() == PaymentMethod.WALLET) {
+            paymentService.ensureWalletCanPay(user, fare);
+        }
 
         rideRequest.setFare(fare);
 

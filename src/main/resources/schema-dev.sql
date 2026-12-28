@@ -2,7 +2,7 @@
 -- Development/Test Schema Adjustments
 -- =========================================================
 
--- RideRequestStatus includes ASSIGNED in the application.
+-- RideRequestStatus includes ASSIGNED and EXPIRED in the application.
 -- Hibernate ddl-auto=update does not reliably update the
 -- existing PostgreSQL CHECK constraint when enum values change.
 
@@ -16,6 +16,7 @@ ALTER TABLE ride_request
                                     'PENDING',
                                     'ASSIGNED',
                                     'CANCELLED',
-                                    'CONFIRMED'
+                                    'CONFIRMED',
+                                    'EXPIRED'
                 )
             );

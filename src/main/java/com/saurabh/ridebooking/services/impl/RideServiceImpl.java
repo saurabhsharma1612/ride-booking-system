@@ -1,5 +1,6 @@
 package com.saurabh.ridebooking.services.impl;
 
+import com.saurabh.ridebooking.configs.RideRequestProperties;
 import com.saurabh.ridebooking.dto.RideRequestDto;
 import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Ride;
@@ -12,14 +13,15 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.RideService;
-import com.saurabh.ridebooking.strategies.DriverMatchingStrategy;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
+import com.saurabh.ridebooking.utils.GeometryUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -33,6 +35,7 @@ public class RideServiceImpl implements RideService {
     private final RideRequestRepository rideRequestRepository;
     private final DriverRepository driverRepository;
     private final DriverMatchingStrategySelector driverMatchingStrategySelector;
+    private final RideRequestProperties rideRequestProperties;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -40,12 +43,14 @@ public class RideServiceImpl implements RideService {
             RideRepository rideRepository,
             RideRequestRepository rideRequestRepository,
             DriverRepository driverRepository,
-            DriverMatchingStrategySelector driverMatchingStrategySelector
+            DriverMatchingStrategySelector driverMatchingStrategySelector,
+            RideRequestProperties rideRequestProperties
     ) {
         this.rideRepository = rideRepository;
         this.rideRequestRepository = rideRequestRepository;
         this.driverRepository = driverRepository;
         this.driverMatchingStrategySelector = driverMatchingStrategySelector;
+        this.rideRequestProperties = rideRequestProperties;
     }
 
     @Override
@@ -71,25 +76,95 @@ public class RideServiceImpl implements RideService {
             return null;
         }
 
-        var drivers =
-                driverMatchingStrategySelector
-                        .getStrategy()
-                        .findMatchingDriver(rideRequestDto)
-                        .stream()
-                        .filter(driver -> !isSameUser(
-                                driver,
-                                rideRequest.getRider()
-                        ))
-                        .toList();
+        return offerToNextDriver(rideRequest) ? rideRequest : null;
+    }
 
-        if (drivers.isEmpty()) {
-            return null;
+    @Override
+    @Transactional
+    public void handleUnansweredRequest(Long rideRequestId) {
+
+        // Skipped when locked: the driver may be accepting it right now.
+        RideRequest rideRequest = rideRequestRepository
+                .findByIdForUpdateSkipLocked(rideRequestId)
+                .orElse(null);
+
+        if (rideRequest == null) {
+            return;
         }
 
-        rideRequest.setDriver(drivers.get(0));
-        rideRequest.setRideRequestStatus(RideRequestStatus.ASSIGNED);
+        LocalDateTime now = LocalDateTime.now();
 
-        return rideRequestRepository.save(rideRequest);
+        if (rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED) {
+
+            if (rideRequest.getOfferedAt() != null
+                    && rideRequest.getOfferedAt()
+                    .plus(rideRequestProperties.driverResponseTimeout())
+                    .isAfter(now)) {
+                return;
+            }
+
+            if (rideRequest.getDriver() != null) {
+                rideRequest.getUnresponsiveDriverIds()
+                        .add(rideRequest.getDriver().getId());
+            }
+            rideRequest.setDriver(null);
+            rideRequest.setOfferedAt(null);
+            rideRequest.setRideRequestStatus(RideRequestStatus.PENDING);
+
+        } else if (rideRequest.getRideRequestStatus() != RideRequestStatus.PENDING) {
+            return;
+        }
+
+        if (!rideRequest.getRequestedTime()
+                .plus(rideRequestProperties.maxWait())
+                .isAfter(now)) {
+            rideRequest.setRideRequestStatus(RideRequestStatus.EXPIRED);
+            rideRequestRepository.save(rideRequest);
+            return;
+        }
+
+        if (!offerToNextDriver(rideRequest)) {
+            rideRequestRepository.save(rideRequest);
+        }
+    }
+
+    private boolean offerToNextDriver(RideRequest rideRequest) {
+
+        RideRequestDto criteria = new RideRequestDto();
+        criteria.setId(rideRequest.getId());
+        criteria.setPickupLocation(
+                GeometryUtils.toLocationDto(rideRequest.getPickupLocation())
+        );
+
+        for (Driver candidate : driverMatchingStrategySelector
+                .getStrategy()
+                .findMatchingDriver(criteria)) {
+
+            if (isSameUser(candidate, rideRequest.getRider())) {
+                continue;
+            }
+
+            // Offers are made while holding the driver's lock, and the check for
+            // an open offer runs after taking it, so a driver never holds two.
+            Driver driver = driverRepository.lockIfAvailable(candidate.getId())
+                    .orElse(null);
+
+            if (driver == null
+                    || rideRequestRepository.existsByDriverAndRideRequestStatus(
+                    driver,
+                    RideRequestStatus.ASSIGNED
+            )) {
+                continue;
+            }
+
+            rideRequest.setDriver(driver);
+            rideRequest.setOfferedAt(LocalDateTime.now());
+            rideRequest.setRideRequestStatus(RideRequestStatus.ASSIGNED);
+            rideRequestRepository.save(rideRequest);
+            return true;
+        }
+
+        return false;
     }
 
     @Override

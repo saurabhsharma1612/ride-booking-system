@@ -15,6 +15,13 @@ public interface RideService {
 
     RideRequest matchWithDrivers(RideRequestDto rideRequestDto);
 
+    /**
+     * Offers a waiting request to the next driver, or expires it once it has
+     * waited too long. Does nothing if the request no longer needs a driver or
+     * its current driver still has time to accept.
+     */
+    void handleUnansweredRequest(Long rideRequestId);
+
     Ride createNewRide(RideRequest rideRequest, Driver driver);
 
     Ride updateRideStatus(Ride ride, RideStatus rideStatus);

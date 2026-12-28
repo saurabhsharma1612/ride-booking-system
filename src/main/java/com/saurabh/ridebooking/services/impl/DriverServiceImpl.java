@@ -18,6 +18,7 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.DriverService;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.utils.GeometryUtils;
@@ -39,13 +40,15 @@ public class DriverServiceImpl implements DriverService {
     private final RideService rideService;
     private final RatingService ratingService;
     private final RideRequestRepository rideRequestRepository;
+    private final PaymentService paymentService;
 
     public DriverServiceImpl(
             DriverRepository driverRepository,
             UserRepository userRepository,
             ModelMapper modelMapper,
             RideService rideService, RatingService ratingService,
-            RideRequestRepository rideRequestRepository
+            RideRequestRepository rideRequestRepository,
+            PaymentService paymentService
     ) {
         this.driverRepository = driverRepository;
         this.userRepository = userRepository;
@@ -53,6 +56,7 @@ public class DriverServiceImpl implements DriverService {
         this.rideService = rideService;
         this.ratingService = ratingService;
         this.rideRequestRepository = rideRequestRepository;
+        this.paymentService = paymentService;
     }
 
     private Driver getCurrentDriver() {
@@ -138,7 +142,10 @@ public class DriverServiceImpl implements DriverService {
     @Transactional
     public RideDto endRide(Long rideId) {
 
-        Driver driver = getCurrentDriver();
+        // Lock the driver so simultaneous requests to end the same ride run one
+        // at a time and the rider is charged once.
+        Driver driver = driverRepository.findByUserForUpdate(getCurrentUser())
+                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found"));
 
         Ride ride = rideService.getRideById(rideId);
 
@@ -154,6 +161,8 @@ public class DriverServiceImpl implements DriverService {
                         ride,
                         RideStatus.ENDED
                 );
+
+        paymentService.payForRide(updatedRide);
 
         driver.setAvailable(true);
         driverRepository.save(driver);

@@ -8,6 +8,7 @@ import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,8 @@ class DriverAcceptanceTest {
                 new ModelMapper(),
                 rideService,
                 mock(RatingService.class),
-                rideRequestRepository
+                rideRequestRepository,
+                mock(PaymentService.class)
         );
 
         User user = new User();

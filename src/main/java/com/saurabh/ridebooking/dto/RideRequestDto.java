@@ -30,6 +30,7 @@ public class RideRequestDto {
 
     private RiderDto rider;
 
+    @NotNull(message = "Payment method is required")
     private PaymentMethod paymentMethod;
 
     private RideRequestStatus rideRequestStatus;

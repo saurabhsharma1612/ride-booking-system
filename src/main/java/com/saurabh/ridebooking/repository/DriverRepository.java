@@ -2,8 +2,10 @@ package com.saurabh.ridebooking.repository;
 
 import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.User;
+import jakarta.persistence.LockModeType;
 import org.locationtech.jts.geom.Point;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -45,4 +47,8 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     List<Driver> findTenNearbyTopRatedDrivers(Point pickUpLocation);
 
     Optional<Driver> findByUser(User user);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM Driver d WHERE d.user = :user")
+    Optional<Driver> findByUserForUpdate(User user);
 }

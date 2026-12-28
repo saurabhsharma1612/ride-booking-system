@@ -5,8 +5,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Rider;
+import com.saurabh.ridebooking.entities.enums.RideStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
+import java.util.Collection;
 
 @Repository
 public interface RideRepository extends JpaRepository<Ride, Long> {
@@ -14,5 +17,10 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     Page<Ride> findByRider(Rider rider, Pageable pageable);
 
     Page<Ride> findByDriver(Driver driver, Pageable pageable);
+
+    boolean existsByDriverAndRideStatusIn(
+            Driver driver,
+            Collection<RideStatus> rideStatuses
+    );
 
 }

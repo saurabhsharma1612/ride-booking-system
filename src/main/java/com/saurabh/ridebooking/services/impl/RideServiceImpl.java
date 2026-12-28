@@ -20,9 +20,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.util.EnumSet;
+import java.util.Set;
 
 @Service
 public class RideServiceImpl implements RideService {
+
+    private static final Set<RideStatus> ACTIVE_RIDE_STATUSES =
+            EnumSet.of(RideStatus.CONFIRMED, RideStatus.ONGOING);
 
     private final RideRepository rideRepository;
     private final RideRequestRepository rideRequestRepository;
@@ -69,7 +74,13 @@ public class RideServiceImpl implements RideService {
         var drivers =
                 driverMatchingStrategySelector
                         .getStrategy()
-                        .findMatchingDriver(rideRequestDto);
+                        .findMatchingDriver(rideRequestDto)
+                        .stream()
+                        .filter(driver -> !isSameUser(
+                                driver,
+                                rideRequest.getRider()
+                        ))
+                        .toList();
 
         if (drivers.isEmpty()) {
             return null;
@@ -87,6 +98,15 @@ public class RideServiceImpl implements RideService {
             RideRequest rideRequest,
             Driver driver
     ) {
+
+        if (rideRepository.existsByDriverAndRideStatusIn(
+                driver,
+                ACTIVE_RIDE_STATUSES
+        )) {
+            throw new IllegalStateException(
+                    "Driver already has an active ride"
+            );
+        }
 
         Ride ride = new Ride();
 
@@ -196,6 +216,14 @@ public class RideServiceImpl implements RideService {
                 driver,
                 pageRequest
         );
+    }
+
+    private boolean isSameUser(Driver driver, Rider rider) {
+
+        return driver.getUser() != null
+                && rider != null
+                && rider.getUser() != null
+                && driver.getUser().getId() == rider.getUser().getId();
     }
 
     private String generateOtp() {

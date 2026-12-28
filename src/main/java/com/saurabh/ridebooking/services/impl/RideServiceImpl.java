@@ -92,32 +92,80 @@ public class RideServiceImpl implements RideService {
             return;
         }
 
-        LocalDateTime now = LocalDateTime.now();
-
         if (rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED) {
 
             if (rideRequest.getOfferedAt() != null
                     && rideRequest.getOfferedAt()
                     .plus(rideRequestProperties.driverResponseTimeout())
-                    .isAfter(now)) {
+                    .isAfter(LocalDateTime.now())) {
                 return;
             }
 
-            if (rideRequest.getDriver() != null) {
-                rideRequest.getUnresponsiveDriverIds()
-                        .add(rideRequest.getDriver().getId());
-            }
-            rideRequest.setDriver(null);
-            rideRequest.setOfferedAt(null);
-            rideRequest.setRideRequestStatus(RideRequestStatus.PENDING);
+            withdrawFromDriver(rideRequest);
 
         } else if (rideRequest.getRideRequestStatus() != RideRequestStatus.PENDING) {
             return;
         }
 
-        if (!rideRequest.getRequestedTime()
+        offerOrExpire(rideRequest);
+    }
+
+    @Override
+    @Transactional
+    public void moveToNextDriver(RideRequest rideRequest) {
+
+        if (rideRequest.getRideRequestStatus() != RideRequestStatus.ASSIGNED) {
+            throw new IllegalStateException(
+                    "Ride request is not waiting for a driver's answer"
+            );
+        }
+
+        withdrawFromDriver(rideRequest);
+        offerOrExpire(rideRequest);
+    }
+
+    @Override
+    @Transactional
+    public void findReplacementDriver(Ride cancelledRide) {
+
+        if (cancelledRide.getRideRequest() == null) {
+            return;
+        }
+
+        RideRequest rideRequest = rideRequestRepository
+                .findByIdForUpdate(cancelledRide.getRideRequest().getId())
+                .orElse(null);
+
+        if (rideRequest == null
+                || rideRequest.getRideRequestStatus() != RideRequestStatus.CONFIRMED) {
+            return;
+        }
+
+        withdrawFromDriver(rideRequest);
+        rideRequest.setSearchRestartedAt(LocalDateTime.now());
+        offerOrExpire(rideRequest);
+    }
+
+    private void withdrawFromDriver(RideRequest rideRequest) {
+
+        if (rideRequest.getDriver() != null) {
+            rideRequest.getUnresponsiveDriverIds()
+                    .add(rideRequest.getDriver().getId());
+        }
+        rideRequest.setDriver(null);
+        rideRequest.setOfferedAt(null);
+        rideRequest.setRideRequestStatus(RideRequestStatus.PENDING);
+    }
+
+    private void offerOrExpire(RideRequest rideRequest) {
+
+        LocalDateTime searchStartedAt = rideRequest.getSearchRestartedAt() != null
+                ? rideRequest.getSearchRestartedAt()
+                : rideRequest.getRequestedTime();
+
+        if (!searchStartedAt
                 .plus(rideRequestProperties.maxWait())
-                .isAfter(now)) {
+                .isAfter(LocalDateTime.now())) {
             rideRequest.setRideRequestStatus(RideRequestStatus.EXPIRED);
             rideRequestRepository.save(rideRequest);
             return;
@@ -174,10 +222,7 @@ public class RideServiceImpl implements RideService {
             Driver driver
     ) {
 
-        if (rideRepository.existsByDriverAndRideStatusIn(
-                driver,
-                ACTIVE_RIDE_STATUSES
-        )) {
+        if (hasActiveRide(driver)) {
             throw new IllegalStateException(
                     "Driver already has an active ride"
             );
@@ -198,6 +243,8 @@ public class RideServiceImpl implements RideService {
         );
 
         ride.setDriver(driver);
+
+        ride.setRideRequest(rideRequest);
 
         ride.setPaymentMethod(
                 rideRequest.getPaymentMethod()
@@ -267,6 +314,24 @@ public class RideServiceImpl implements RideService {
                                 "Ride not found"
                         )
                 );
+    }
+
+    @Override
+    @Transactional
+    public Ride getRideByIdForUpdate(Long rideId) {
+
+        driverRepository.findByRideIdForUpdate(rideId);
+
+        return getRideById(rideId);
+    }
+
+    @Override
+    public boolean hasActiveRide(Driver driver) {
+
+        return rideRepository.existsByDriverAndRideStatusIn(
+                driver,
+                ACTIVE_RIDE_STATUSES
+        );
     }
 
     @Override

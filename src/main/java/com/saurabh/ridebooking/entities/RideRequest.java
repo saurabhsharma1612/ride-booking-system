@@ -48,7 +48,12 @@ public class RideRequest {
     // When the current driver was offered this request.
     private LocalDateTime offeredAt;
 
-    // Drivers who were offered this request and let it time out.
+    // When the search for a driver last started over because the driver who had
+    // accepted cancelled. Null if that never happened.
+    private LocalDateTime searchRestartedAt;
+
+    // Drivers who are not offered this request again: they let the offer time
+    // out, declined it, went offline, or accepted it and then cancelled.
     @ElementCollection
     @CollectionTable(
             name = "ride_request_unresponsive_driver",

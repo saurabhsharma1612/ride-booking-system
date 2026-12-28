@@ -17,6 +17,7 @@ import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.modelmapper.ModelMapper;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -78,7 +79,8 @@ class AuthorizationHardeningTest {
                 rideService,
                 mock(RatingService.class),
                 mock(RideRequestRepository.class),
-                paymentService
+                paymentService,
+                new GeometryFactory()
         );
 
         User authenticatedUser = user(10L, "driver@example.com");

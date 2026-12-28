@@ -1,6 +1,7 @@
 package com.saurabh.ridebooking.controllers;
 
 import com.saurabh.ridebooking.dto.DriverDto;
+import com.saurabh.ridebooking.dto.LocationDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
@@ -37,6 +38,28 @@ public class DriverController {
         );
     }
 
+    @PutMapping("/online")
+    public ResponseEntity<DriverDto> goOnline() {
+
+        return ResponseEntity.ok(driverService.goOnline());
+    }
+
+    @PutMapping("/offline")
+    public ResponseEntity<DriverDto> goOffline() {
+
+        return ResponseEntity.ok(driverService.goOffline());
+    }
+
+    @PutMapping("/location")
+    public ResponseEntity<Void> updateLocation(
+            @RequestBody @Valid LocationDto location
+    ) {
+
+        driverService.updateLocation(location);
+
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/rides")
     public ResponseEntity<PageResponseDto<RideDto>> getAllMyRides(
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page must be zero or greater") int page,
@@ -61,6 +84,24 @@ public class DriverController {
     ) {
 
         return ResponseEntity.ok(driverService.acceptRide(rideRequestId));
+    }
+
+    @PutMapping("/ride-requests/{rideRequestId}/decline")
+    public ResponseEntity<Void> declineRide(
+            @PathVariable Long rideRequestId
+    ) {
+
+        driverService.declineRide(rideRequestId);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/rides/{rideId}/cancel")
+    public ResponseEntity<RideDto> cancelRide(
+            @PathVariable Long rideId
+    ) {
+
+        return ResponseEntity.ok(driverService.cancelRide(rideId));
     }
 
     @PutMapping("/rides/{rideId}/start")

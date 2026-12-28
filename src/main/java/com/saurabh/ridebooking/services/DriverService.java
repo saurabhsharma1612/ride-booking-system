@@ -1,6 +1,7 @@
 package com.saurabh.ridebooking.services;
 
 import com.saurabh.ridebooking.dto.DriverDto;
+import com.saurabh.ridebooking.dto.LocationDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
@@ -12,6 +13,8 @@ public interface DriverService {
 
     RideDto acceptRide(Long rideId);
 
+    void declineRide(Long rideRequestId);
+
     RideDto cancelRide(Long rideId);
 
     RideDto startRide(Long rideId, String otp);
@@ -21,6 +24,12 @@ public interface DriverService {
     RiderDto rateRider(Long rideId, Integer rating);
 
     DriverDto getMyProfile();
+
+    DriverDto goOnline();
+
+    DriverDto goOffline();
+
+    void updateLocation(LocationDto location);
 
     PageResponseDto<RideDto> getAllMyRides(int page, int size);
 

@@ -37,6 +37,11 @@ public class Ride {
     @ManyToOne(fetch = FetchType.LAZY)
     private Driver driver;
 
+    // The request this ride was created from. Null for rides older than this
+    // field.
+    @ManyToOne(fetch = FetchType.LAZY)
+    private RideRequest rideRequest;
+
     @Enumerated(EnumType.STRING)
     private PaymentMethod paymentMethod;
 

@@ -13,6 +13,8 @@ public interface RiderService {
 
     RideRequestDto getMyRideRequest(Long rideRequestId);
 
+    RideRequestDto cancelRideRequest(Long rideRequestId);
+
     RiderRideDto cancelRide(Long rideId);
 
     DriverDto rateDriver(Long rideId, Integer rating);

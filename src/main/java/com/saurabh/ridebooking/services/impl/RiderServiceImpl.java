@@ -168,6 +168,46 @@ public class RiderServiceImpl implements RiderService {
                         )
                 );
 
+        checkOwner(rideRequest, rider);
+
+        return toRideRequestDto(rideRequest);
+    }
+
+    @Override
+    @Transactional
+    public RideRequestDto cancelRideRequest(Long rideRequestId) {
+
+        Rider rider = getCurrentRider();
+
+        // Lock the request so a driver cannot accept it while it is cancelled.
+        RideRequest rideRequest = rideRequestRepository.findByIdForUpdate(rideRequestId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Ride request not found"
+                        )
+                );
+
+        checkOwner(rideRequest, rider);
+
+        switch (rideRequest.getRideRequestStatus()) {
+            case PENDING, ASSIGNED ->
+                    rideRequest.setRideRequestStatus(RideRequestStatus.CANCELLED);
+            case CONFIRMED -> throw new IllegalStateException(
+                    "A driver has already accepted this request. Cancel the ride instead"
+            );
+            case CANCELLED -> throw new IllegalStateException(
+                    "Ride request is already cancelled"
+            );
+            case EXPIRED -> throw new IllegalStateException(
+                    "Ride request has already expired"
+            );
+        }
+
+        return toRideRequestDto(rideRequestRepository.save(rideRequest));
+    }
+
+    private void checkOwner(RideRequest rideRequest, Rider rider) {
+
         if (rideRequest.getRider() == null
                 || !rideRequest.getRider().getId().equals(rider.getId())) {
 
@@ -175,8 +215,6 @@ public class RiderServiceImpl implements RiderService {
                     "Ride request does not belong to this rider"
             );
         }
-
-        return toRideRequestDto(rideRequest);
     }
 
     @Override
@@ -185,7 +223,7 @@ public class RiderServiceImpl implements RiderService {
 
         Rider rider = getCurrentRider();
 
-        Ride ride = rideService.getRideById(rideId);
+        Ride ride = rideService.getRideByIdForUpdate(rideId);
 
         if (ride.getRider() == null
                 || !ride.getRider().getId().equals(rider.getId())) {

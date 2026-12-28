@@ -1,6 +1,7 @@
 package com.saurabh.ridebooking.services.impl;
 
 import com.saurabh.ridebooking.dto.DriverDto;
+import com.saurabh.ridebooking.dto.LocationDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideDto;
 import com.saurabh.ridebooking.dto.RiderDto;
@@ -22,6 +23,7 @@ import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.utils.GeometryUtils;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.modelmapper.ModelMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -41,6 +43,7 @@ public class DriverServiceImpl implements DriverService {
     private final RatingService ratingService;
     private final RideRequestRepository rideRequestRepository;
     private final PaymentService paymentService;
+    private final GeometryFactory geometryFactory;
 
     public DriverServiceImpl(
             DriverRepository driverRepository,
@@ -48,7 +51,8 @@ public class DriverServiceImpl implements DriverService {
             ModelMapper modelMapper,
             RideService rideService, RatingService ratingService,
             RideRequestRepository rideRequestRepository,
-            PaymentService paymentService
+            PaymentService paymentService,
+            GeometryFactory geometryFactory
     ) {
         this.driverRepository = driverRepository;
         this.userRepository = userRepository;
@@ -57,6 +61,7 @@ public class DriverServiceImpl implements DriverService {
         this.ratingService = ratingService;
         this.rideRequestRepository = rideRequestRepository;
         this.paymentService = paymentService;
+        this.geometryFactory = geometryFactory;
     }
 
     private Driver getCurrentDriver() {
@@ -67,6 +72,50 @@ public class DriverServiceImpl implements DriverService {
                                 "Driver profile not found"
                         )
                 );
+    }
+
+    private Driver getCurrentDriverForUpdate() {
+
+        return driverRepository.findByUserForUpdate(getCurrentUser())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Driver profile not found"
+                        )
+                );
+    }
+
+    private RideRequest getOfferForUpdate(Long rideRequestId, Driver driver) {
+
+        // Lock the request so it cannot be cancelled, move to another driver or
+        // expire while this driver is answering it.
+        RideRequest rideRequest = rideRequestRepository.findByIdForUpdate(rideRequestId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ride request not found"));
+
+        if (rideRequest.getUnresponsiveDriverIds().contains(driver.getId())) {
+            throw new IllegalStateException(
+                    "This ride request is no longer offered to you"
+            );
+        }
+
+        if (rideRequest.getDriver() == null
+                || !rideRequest.getDriver().getId().equals(driver.getId())) {
+            throw new ForbiddenException("Ride request is not assigned to this driver");
+        }
+
+        if (rideRequest.getRideRequestStatus() != RideRequestStatus.ASSIGNED) {
+            throw new IllegalStateException(
+                    "Ride request is no longer waiting for an answer"
+            );
+        }
+
+        return rideRequest;
+    }
+
+    private boolean isOfferedTo(RideRequest rideRequest, Driver driver) {
+
+        return rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED
+                && rideRequest.getDriver() != null
+                && rideRequest.getDriver().getId().equals(driver.getId());
     }
 
     private User getCurrentUser() {
@@ -92,41 +141,113 @@ public class DriverServiceImpl implements DriverService {
 
         // Lock the driver so simultaneous accepts run one at a time and cannot
         // both pass the active ride check.
-        Driver driver = driverRepository.findByUserForUpdate(getCurrentUser())
-                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found"));
-        // Lock the request so it cannot move to another driver or expire while
-        // this driver is accepting it.
-        RideRequest rideRequest = rideRequestRepository.findByIdForUpdate(rideRequestId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ride request not found"));
-
-        if (rideRequest.getUnresponsiveDriverIds().contains(driver.getId())) {
-            throw new IllegalStateException(
-                    "The time to accept this ride request has run out"
-            );
-        }
-
-        if (rideRequest.getDriver() == null
-                || !rideRequest.getDriver().getId().equals(driver.getId())) {
-            throw new ForbiddenException("Ride request is not assigned to this driver");
-        }
-
-        if (rideRequest.getRideRequestStatus() != RideRequestStatus.ASSIGNED) {
-            throw new IllegalStateException("Ride request cannot be accepted");
-        }
+        Driver driver = getCurrentDriverForUpdate();
+        RideRequest rideRequest = getOfferForUpdate(rideRequestId, driver);
 
         return toRideDto(rideService.createNewRide(rideRequest, driver));
     }
 
     @Override
+    @Transactional
+    public void declineRide(Long rideRequestId) {
+
+        Driver driver = getCurrentDriverForUpdate();
+
+        rideService.moveToNextDriver(getOfferForUpdate(rideRequestId, driver));
+    }
+
+    @Override
+    @Transactional
     public RideDto cancelRide(Long rideId) {
-        return null;
+
+        // Lock the driver so the rider cannot cancel the same ride meanwhile.
+        Driver driver = getCurrentDriverForUpdate();
+
+        Ride ride = rideService.getRideById(rideId);
+
+        if (ride.getDriver() == null
+                || !ride.getDriver().getId().equals(driver.getId())) {
+            throw new ForbiddenException(
+                    "Ride is not assigned to this driver"
+            );
+        }
+
+        Ride updatedRide =
+                rideService.updateRideStatus(
+                        ride,
+                        RideStatus.CANCELLED
+                );
+
+        driver.setAvailable(true);
+        driverRepository.save(driver);
+
+        rideService.findReplacementDriver(updatedRide);
+
+        return toRideDto(updatedRide);
+    }
+
+    @Override
+    @Transactional
+    public DriverDto goOnline() {
+
+        return setAvailable(true);
+    }
+
+    @Override
+    @Transactional
+    public DriverDto goOffline() {
+
+        return setAvailable(false);
+    }
+
+    private DriverDto setAvailable(boolean available) {
+
+        // No request can be offered to the driver while this lock is held.
+        Driver driver = getCurrentDriverForUpdate();
+
+        // A driver is unavailable during a ride and available again after it,
+        // so a change made now would be lost or lead to a second ride.
+        if (rideService.hasActiveRide(driver)) {
+            throw new IllegalStateException(
+                    "Finish or cancel your current ride first"
+            );
+        }
+
+        driver.setAvailable(available);
+        driverRepository.save(driver);
+
+        if (!available) {
+            for (Long id : rideRequestRepository.findOfferedIds(driver)) {
+                rideRequestRepository.findByIdForUpdate(id)
+                        // It may have timed out before it was locked.
+                        .filter(request -> isOfferedTo(request, driver))
+                        .ifPresent(rideService::moveToNextDriver);
+            }
+        }
+
+        return modelMapper.map(driver, DriverDto.class);
+    }
+
+    @Override
+    @Transactional
+    public void updateLocation(LocationDto location) {
+
+        // Saving a driver writes every column, so without the lock this could
+        // undo a change to their availability.
+        Driver driver = getCurrentDriverForUpdate();
+
+        driver.setCurrentLocation(
+                GeometryUtils.toPoint(location, geometryFactory)
+        );
+        driverRepository.save(driver);
     }
 
     @Override
     @Transactional
     public RideDto startRide(Long rideId, String otp) {
 
-        Driver driver = getCurrentDriver();
+        // Lock the driver so the rider cannot cancel the ride as it starts.
+        Driver driver = getCurrentDriverForUpdate();
 
         Ride ride = rideService.getRideById(rideId);
 
@@ -156,8 +277,7 @@ public class DriverServiceImpl implements DriverService {
 
         // Lock the driver so simultaneous requests to end the same ride run one
         // at a time and the rider is charged once.
-        Driver driver = driverRepository.findByUserForUpdate(getCurrentUser())
-                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found"));
+        Driver driver = getCurrentDriverForUpdate();
 
         Ride ride = rideService.getRideById(rideId);
 

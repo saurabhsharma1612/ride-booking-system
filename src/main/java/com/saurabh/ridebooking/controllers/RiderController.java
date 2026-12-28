@@ -51,6 +51,17 @@ public class RiderController {
         );
     }
 
+    @PutMapping("/ride/request/{rideRequestId}/cancel")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<RideRequestDto> cancelRideRequest(
+            @PathVariable Long rideRequestId
+    ) {
+
+        return ResponseEntity.ok(
+                riderService.cancelRideRequest(rideRequestId)
+        );
+    }
+
     @GetMapping("/profile")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<RiderDto> getMyProfile() {

@@ -24,6 +24,15 @@ public interface RideRequestRepository extends JpaRepository<RideRequest, Long> 
             RideRequestStatus rideRequestStatus
     );
 
+    // Only the ids, so that each request can then be read fresh under a lock.
+    @Query("""
+        SELECT r.id
+        FROM RideRequest r
+        WHERE r.driver = :driver
+          AND r.rideRequestStatus = RideRequestStatus.ASSIGNED
+        """)
+    List<Long> findOfferedIds(Driver driver);
+
     boolean existsByDriverAndRideRequestStatus(
             Driver driver,
             RideRequestStatus rideRequestStatus

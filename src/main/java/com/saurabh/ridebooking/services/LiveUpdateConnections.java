@@ -55,8 +55,8 @@ public class LiveUpdateConnections {
         Connection connection = new Connection(channel, emitter);
 
         emitter.onTimeout(emitter::complete);
-        emitter.onCompletion(connection::close);
-        emitter.onError(error -> connection.close());
+        emitter.onCompletion(connection::closedByServer);
+        emitter.onError(error -> connection.closedByServer());
 
         add(connection);
 
@@ -127,6 +127,7 @@ public class LiveUpdateConnections {
                 new LinkedBlockingQueue<>(MAX_WAITING_UPDATES);
 
         private volatile boolean closed;
+        private volatile boolean finished;
 
         private Connection(Channel channel, SseEmitter emitter) {
             this.channel = channel;
@@ -149,6 +150,27 @@ public class LiveUpdateConnections {
             // Wakes the thread if it is waiting for an update.
             waiting.clear();
             waiting.offer(new LiveUpdate(channel, "closed", null));
+        }
+
+        /** The web server has already ended the response, so leave it alone. */
+        private void closedByServer() {
+
+            finished = true;
+            close();
+        }
+
+        private void finish() {
+
+            if (finished) {
+                return;
+            }
+
+            try {
+                emitter.complete();
+            } catch (IllegalStateException ex) {
+                // The web server ended the response at the same moment.
+                log.debug("A live update connection had already ended", ex);
+            }
         }
 
         private void run(Object state) {
@@ -175,7 +197,9 @@ public class LiveUpdateConnections {
                     }
                 }
             } catch (IOException | IllegalStateException ex) {
-                // The usual way to find out that the app has disconnected.
+                // The usual way to find out that the app has disconnected. The
+                // web server notices too and ends the response itself.
+                finished = true;
                 log.debug("A live update connection was lost", ex);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
@@ -183,7 +207,7 @@ public class LiveUpdateConnections {
                 log.error("Could not send a live update", ex);
             } finally {
                 close();
-                emitter.complete();
+                finish();
             }
         }
 

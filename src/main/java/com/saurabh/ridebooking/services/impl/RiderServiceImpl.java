@@ -134,27 +134,7 @@ public class RiderServiceImpl implements RiderService {
         RideRequest savedRideRequest =
                 rideRequestRepository.save(rideRequest);
 
-        RideRequestDto response =
-                modelMapper.map(
-                        savedRideRequest,
-                        RideRequestDto.class
-                );
-
-        response.setPickupLocation(
-                GeometryUtils.toLocationDto(
-                        savedRideRequest.getPickupLocation()
-                )
-        );
-
-        response.setDropLocation(
-                GeometryUtils.toLocationDto(
-                        savedRideRequest.getDropOffLocation()
-                )
-        );
-
-        response.setFare(
-                savedRideRequest.getFare()
-        );
+        RideRequestDto response = toRideRequestDto(savedRideRequest);
 
         RideRequest assignedRideRequest =
                 rideService.matchWithDrivers(response);
@@ -172,9 +152,31 @@ public class RiderServiceImpl implements RiderService {
             );
         }
 
-        response.setRideId(null);
-
         return response;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RideRequestDto getMyRideRequest(Long rideRequestId) {
+
+        Rider rider = getCurrentRider();
+
+        RideRequest rideRequest = rideRequestRepository.findById(rideRequestId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Ride request not found"
+                        )
+                );
+
+        if (rideRequest.getRider() == null
+                || !rideRequest.getRider().getId().equals(rider.getId())) {
+
+            throw new ForbiddenException(
+                    "Ride request does not belong to this rider"
+            );
+        }
+
+        return toRideRequestDto(rideRequest);
     }
 
     @Override
@@ -278,6 +280,31 @@ public class RiderServiceImpl implements RiderService {
                                 "Rider profile not found"
                         )
                 );
+    }
+
+    private RideRequestDto toRideRequestDto(RideRequest rideRequest) {
+
+        RideRequestDto dto =
+                modelMapper.map(
+                        rideRequest,
+                        RideRequestDto.class
+                );
+
+        dto.setPickupLocation(
+                GeometryUtils.toLocationDto(
+                        rideRequest.getPickupLocation()
+                )
+        );
+
+        dto.setDropLocation(
+                GeometryUtils.toLocationDto(
+                        rideRequest.getDropOffLocation()
+                )
+        );
+
+        dto.setRideId(null);
+
+        return dto;
     }
 
     private RiderRideDto toRideDto(Ride ride) {

@@ -22,8 +22,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DriverAcceptanceTest {
@@ -68,11 +70,46 @@ class DriverAcceptanceTest {
         );
         when(userRepository.findByEmail("driver@example.com")).thenReturn(Optional.of(user));
         when(driverRepository.findByUserForUpdate(user)).thenReturn(Optional.of(driver));
-        when(rideRequestRepository.findById(8L)).thenReturn(Optional.of(request));
+        when(rideRequestRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(request));
         when(rideService.createNewRide(request, driver)).thenReturn(ride);
 
         assertNotNull(driverService.acceptRide(8L));
 
         verify(rideService).createNewRide(request, driver);
+    }
+
+    @Test
+    void driverCannotAcceptAfterTheirOfferTimedOut() {
+        DriverRepository driverRepository = mock(DriverRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        RideRequestRepository rideRequestRepository = mock(RideRequestRepository.class);
+        RideService rideService = mock(RideService.class);
+        DriverServiceImpl driverService = new DriverServiceImpl(
+                driverRepository,
+                userRepository,
+                new ModelMapper(),
+                rideService,
+                mock(RatingService.class),
+                rideRequestRepository,
+                mock(PaymentService.class)
+        );
+
+        User user = new User();
+        Driver driver = new Driver();
+        driver.setId(5L);
+        RideRequest request = new RideRequest();
+        request.setRideRequestStatus(RideRequestStatus.PENDING);
+        request.getUnresponsiveDriverIds().add(5L);
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("driver@example.com", null)
+        );
+        when(userRepository.findByEmail("driver@example.com")).thenReturn(Optional.of(user));
+        when(driverRepository.findByUserForUpdate(user)).thenReturn(Optional.of(driver));
+        when(rideRequestRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(request));
+
+        assertThrows(IllegalStateException.class, () -> driverService.acceptRide(8L));
+
+        verifyNoInteractions(rideService);
     }
 }

@@ -94,8 +94,16 @@ public class DriverServiceImpl implements DriverService {
         // both pass the active ride check.
         Driver driver = driverRepository.findByUserForUpdate(getCurrentUser())
                 .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found"));
-        RideRequest rideRequest = rideRequestRepository.findById(rideRequestId)
+        // Lock the request so it cannot move to another driver or expire while
+        // this driver is accepting it.
+        RideRequest rideRequest = rideRequestRepository.findByIdForUpdate(rideRequestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ride request not found"));
+
+        if (rideRequest.getUnresponsiveDriverIds().contains(driver.getId())) {
+            throw new IllegalStateException(
+                    "The time to accept this ride request has run out"
+            );
+        }
 
         if (rideRequest.getDriver() == null
                 || !rideRequest.getDriver().getId().equals(driver.getId())) {

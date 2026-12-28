@@ -40,6 +40,17 @@ public class RiderController {
                 .body(response);
     }
 
+    @GetMapping("/ride/request/{rideRequestId}")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<RideRequestDto> getMyRideRequest(
+            @PathVariable Long rideRequestId
+    ) {
+
+        return ResponseEntity.ok(
+                riderService.getMyRideRequest(rideRequestId)
+        );
+    }
+
     @GetMapping("/profile")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<RiderDto> getMyProfile() {

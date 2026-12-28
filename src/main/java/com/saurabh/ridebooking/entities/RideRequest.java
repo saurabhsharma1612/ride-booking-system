@@ -10,6 +10,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.locationtech.jts.geom.Point;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Getter
@@ -42,5 +44,17 @@ public class RideRequest {
 
     @Enumerated(EnumType.STRING)
     private RideRequestStatus rideRequestStatus;
+
+    // When the current driver was offered this request.
+    private LocalDateTime offeredAt;
+
+    // Drivers who were offered this request and let it time out.
+    @ElementCollection
+    @CollectionTable(
+            name = "ride_request_unresponsive_driver",
+            joinColumns = @JoinColumn(name = "ride_request_id")
+    )
+    @Column(name = "driver_id")
+    private Set<Long> unresponsiveDriverIds = new HashSet<>();
 
 }

@@ -1,5 +1,6 @@
 package com.saurabh.ridebooking.services.impl;
 
+import com.saurabh.ridebooking.configs.RideRequestProperties;
 import com.saurabh.ridebooking.controllers.DriverController;
 import com.saurabh.ridebooking.controllers.RiderController;
 import com.saurabh.ridebooking.entities.Driver;
@@ -97,7 +98,8 @@ class RideOtpTest {
                 rideRepository,
                 rideRequestRepository,
                 driverRepository,
-                mock(DriverMatchingStrategySelector.class)
+                mock(DriverMatchingStrategySelector.class),
+                mock(RideRequestProperties.class)
         );
         mockMvc = MockMvcBuilders
                 .standaloneSetup(

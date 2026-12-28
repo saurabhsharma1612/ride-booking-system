@@ -34,7 +34,8 @@ public class DriverMatchingHighestRatedDriverStrategy
                 GeometryUtils.toPoint(
                         rideRequestDto.getPickupLocation(),
                         geometryFactory
-                )
+                ),
+                rideRequestDto.getId()
         );
     }
 }

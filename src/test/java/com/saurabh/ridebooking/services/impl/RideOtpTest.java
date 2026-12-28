@@ -13,6 +13,7 @@ import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
+import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
 import com.saurabh.ridebooking.services.RideService;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
@@ -106,7 +107,8 @@ class RideOtpTest {
                                 new ModelMapper(),
                                 rideService,
                                 mock(RatingService.class),
-                                rideRequestRepository
+                                rideRequestRepository,
+                                mock(PaymentService.class)
                         )),
                         new RiderController(new RiderServiceImpl(
                                 riderRepository,
@@ -116,7 +118,8 @@ class RideOtpTest {
                                 mock(RideFareCalculationStrategySelector.class),
                                 geometryFactory,
                                 rideService,
-                                mock(RatingService.class)
+                                mock(RatingService.class),
+                                mock(PaymentService.class)
                         ))
                 )
                 .setControllerAdvice(new GlobalExceptionHandler())

@@ -239,3 +239,5 @@ sh mvnw test
 ```
 
 On Windows, use `.\mvnw.cmd test`.
+
+GitHub also runs the tests on every pull request and on every push to `main`. The setup is in `.github/workflows/tests.yml`.

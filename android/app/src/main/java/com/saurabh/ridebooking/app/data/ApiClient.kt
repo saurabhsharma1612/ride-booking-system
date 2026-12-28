@@ -93,6 +93,35 @@ class ApiClient(
     suspend fun cancelRideAsRider(email: String, id: Long): Ride =
         put("/rider/rides/$id/cancel", email)
 
+    suspend fun becomeDriver(email: String, location: GeoPoint): DriverProfile =
+        call("POST", "/auth/driver/onboard", email, OnboardBody(location))
+
+    suspend fun driverProfile(email: String): DriverProfile = get("/driver/profile", email)
+
+    suspend fun setOnline(email: String, online: Boolean): DriverProfile =
+        put(if (online) "/driver/online" else "/driver/offline", email)
+
+    suspend fun updateDriverLocation(email: String, location: GeoPoint): Unit =
+        call("PUT", "/driver/location", email, location)
+
+    suspend fun offers(email: String): List<RideRequest> = get("/driver/ride-requests", email)
+
+    suspend fun acceptOffer(email: String, id: Long): Ride =
+        put("/driver/ride-requests/$id/accept", email)
+
+    suspend fun declineOffer(email: String, id: Long): Unit =
+        put("/driver/ride-requests/$id/decline", email)
+
+    suspend fun driverRides(email: String): List<Ride> = allRides("/driver/rides", email)
+
+    suspend fun startRide(email: String, id: Long, otp: String): Ride =
+        call("PUT", "/driver/rides/$id/start", email, StartRideBody(otp))
+
+    suspend fun cancelRideAsDriver(email: String, id: Long): Ride =
+        put("/driver/rides/$id/cancel", email)
+
+    suspend fun endRide(email: String, id: Long): Ride = put("/driver/rides/$id/end", email)
+
     /** Newest first. The backend returns rides in no fixed order, so all are needed. */
     private suspend fun allRides(path: String, email: String): List<Ride> {
         val rides = mutableListOf<Ride>()

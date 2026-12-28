@@ -14,10 +14,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saurabh.ridebooking.app.auth.AuthScreen
 import com.saurabh.ridebooking.app.auth.AuthViewModel
 import com.saurabh.ridebooking.app.data.Role
+import com.saurabh.ridebooking.app.driver.BecomeDriverScreen
+import com.saurabh.ridebooking.app.driver.BecomeDriverViewModel
+import com.saurabh.ridebooking.app.driver.DriverScreen
+import com.saurabh.ridebooking.app.driver.DriverViewModel
 import com.saurabh.ridebooking.app.rider.RiderScreen
 import com.saurabh.ridebooking.app.rider.RiderViewModel
 import com.saurabh.ridebooking.app.ui.AccountBar
-import com.saurabh.ridebooking.app.ui.EmptyScreen
 import com.saurabh.ridebooking.app.ui.RideBookingTheme
 
 class MainActivity : ComponentActivity() {
@@ -41,20 +44,30 @@ private fun Root(app: App) {
         return
     }
 
+    val bar = @Composable { AccountBar(account, session.accounts, app.store) }
+
     key(account.email) {
-        val bar = @Composable { AccountBar(account, session.accounts, app.store) }
-        if (Role.USER in account.roles) {
-            RiderScreen(
+        when {
+            !account.driving -> RiderScreen(
                 viewModel(key = "rider ${account.email}") {
                     RiderViewModel(account.email, app.api, app.store)
                 },
                 topBar = bar,
             )
-        } else {
-            EmptyScreen(
+
+            Role.DRIVER in account.roles -> DriverScreen(
+                viewModel(key = "driver ${account.email}") {
+                    DriverViewModel(account.email, app.api, app.store)
+                },
+                account = account,
                 topBar = bar,
-                title = "This account only drives",
-                text = "This version of the app has rider screens only. Log in with a rider account.",
+            )
+
+            else -> BecomeDriverScreen(
+                viewModel(key = "new driver ${account.email}") {
+                    BecomeDriverViewModel(account.email, app.api, app.store)
+                },
+                topBar = bar,
             )
         }
     }

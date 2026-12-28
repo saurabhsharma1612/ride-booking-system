@@ -2,7 +2,6 @@ package com.saurabh.ridebooking.app.rider
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -13,7 +12,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,10 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.saurabh.ridebooking.app.data.GeoPoint
 import com.saurabh.ridebooking.app.data.NewRideRequest
 import com.saurabh.ridebooking.app.data.PaymentMethod
@@ -34,6 +29,8 @@ import com.saurabh.ridebooking.app.places.PlacePicker
 import com.saurabh.ridebooking.app.places.parseCoordinates
 import com.saurabh.ridebooking.app.places.placeName
 import com.saurabh.ridebooking.app.ui.AppScreen
+import com.saurabh.ridebooking.app.ui.Fare
+import com.saurabh.ridebooking.app.ui.KeepFresh
 import com.saurabh.ridebooking.app.ui.MainButton
 import com.saurabh.ridebooking.app.ui.Notice
 import com.saurabh.ridebooking.app.ui.Plate
@@ -42,17 +39,13 @@ import com.saurabh.ridebooking.app.ui.SecondaryButton
 import com.saurabh.ridebooking.app.ui.SupportingText
 import com.saurabh.ridebooking.app.ui.Title
 import com.saurabh.ridebooking.app.ui.ratingText
-import com.saurabh.ridebooking.app.ui.rupees
 
 @Composable
 fun RiderScreen(viewModel: RiderViewModel, topBar: @Composable () -> Unit) {
     val stage by viewModel.stage.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
 
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepFresh() }
-    }
+    KeepFresh(viewModel)
 
     AppScreen(topBar) {
         status.refreshError?.let { Notice(it, isError = true) }
@@ -174,14 +167,4 @@ private fun Finished(ride: Ride, viewModel: RiderViewModel) {
     )
     RouteLine(ride.pickupLocation.placeName(), ride.dropLocation.placeName())
     MainButton("Done", viewModel::leaveRide)
-}
-
-@Composable
-private fun Fare(amount: Double, caption: String) = Row(
-    Modifier.fillMaxWidth(),
-    Arrangement.SpaceBetween,
-    Alignment.CenterVertically,
-) {
-    Text(rupees(amount), style = MaterialTheme.typography.displaySmall)
-    SupportingText(caption)
 }

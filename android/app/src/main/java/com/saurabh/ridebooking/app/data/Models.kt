@@ -34,6 +34,12 @@ data class GeoPoint(val latitude: Double, val longitude: Double) {
 }
 
 @Serializable
+data class OnboardBody(val currentLocation: GeoPoint)
+
+@Serializable
+data class StartRideBody(val otp: String)
+
+@Serializable
 enum class PaymentMethod(val label: String) { CASH("Cash"), WALLET("Wallet") }
 
 @Serializable

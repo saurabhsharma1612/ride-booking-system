@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DistanceServiceOSRMImplTest {
@@ -38,6 +39,7 @@ class DistanceServiceOSRMImplTest {
     private final GeometryFactory geometryFactory = new GeometryFactory();
     private final AtomicReference<String> requestedUri = new AtomicReference<>();
     private final AtomicReference<String> userAgent = new AtomicReference<>();
+    private final AtomicReference<String> acceptEncoding = new AtomicReference<>();
     private final CountDownLatch testFinished = new CountDownLatch(1);
 
     private ExecutorService executor;
@@ -72,6 +74,15 @@ class DistanceServiceOSRMImplTest {
                 requestedUri.get()
         );
         assertEquals("test-agent", userAgent.get());
+    }
+
+    @Test
+    void doesNotAskForCompressedAnswers() {
+        respondWith(200, "{\"code\":\"Ok\",\"routes\":[{\"distance\":8250.0}]}");
+
+        distance(PICKUP, DROP);
+
+        assertNull(acceptEncoding.get());
     }
 
     @Test
@@ -163,6 +174,9 @@ class DistanceServiceOSRMImplTest {
         server.createContext("/", exchange -> {
             requestedUri.set(exchange.getRequestURI().toString());
             userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+            acceptEncoding.set(
+                    exchange.getRequestHeaders().getFirst("Accept-Encoding")
+            );
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);

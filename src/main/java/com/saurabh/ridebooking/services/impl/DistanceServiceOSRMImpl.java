@@ -45,6 +45,9 @@ public class DistanceServiceOSRMImpl implements DistanceService {
                                 .build()
                 );
         requestFactory.setReadTimeout(properties.readTimeout());
+        // The public OSRM server can label gzip data as deflate, which then fails
+        // to decompress. Answers are small, so ask for them uncompressed.
+        requestFactory.enableCompression(false);
 
         this.restClient = RestClient.builder()
                 .requestFactory(requestFactory)

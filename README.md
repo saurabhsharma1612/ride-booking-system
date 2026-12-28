@@ -9,7 +9,7 @@ The project is in development. It has no user interface, and no real payment pro
 - **Accounts:** signup, login with JWT, and separate rider and driver roles. A rider can also become a driver.
 - **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that is declined or isn't answered in time moves to the next driver.
 - **Fares:** based on road distance, with optional surge pricing.
-- **Ride OTP:** the driver needs the rider's 6-digit code to start the ride.
+- **Ride OTP:** the driver needs the rider's 6-digit code to start the ride, and has 5 attempts to enter it.
 - **Payments:** cash or wallet. The app keeps a commission on wallet fares and pays the rest to the driver.
 - **Ratings:** riders and drivers rate each other after a ride.
 
@@ -145,7 +145,7 @@ Use any API client, such as Postman. Log in as each test account, then send its 
 | PUT | `/driver/ride-requests/{rideRequestId}/accept` | Accept the request |
 | PUT | `/driver/ride-requests/{rideRequestId}/decline` | Decline the request, which passes it to the next driver |
 | GET | `/driver/rides` | List your rides |
-| PUT | `/driver/rides/{rideId}/start` | Start the ride with the rider's `otp` |
+| PUT | `/driver/rides/{rideId}/start` | Start the ride with the rider's `otp`. After 5 wrong codes the ride can't be started, only cancelled. |
 | PUT | `/driver/rides/{rideId}/cancel` | Cancel an accepted ride before it starts. The rider's request goes to another driver. |
 | PUT | `/driver/rides/{rideId}/end` | End the ride and take payment |
 | PUT | `/driver/rides/{rideId}/rate-rider?rating=5` | Rate the rider from 1 to 5 after the ride |
@@ -172,7 +172,7 @@ The ride and transaction lists accept `page` (from 0) and `size` (1 to 100, defa
 Errors have this form:
 
 ```json
-{ "timestamp": "2026-01-01T10:00:00", "status": 400, "message": "Incorrect OTP" }
+{ "timestamp": "2026-01-01T10:00:00", "status": 400, "message": "Incorrect OTP. Attempts left: 4" }
 ```
 
 | Status | Meaning |

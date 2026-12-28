@@ -128,6 +128,7 @@ public class AuthServiceImpl implements AuthService {
 
         DriverDto driverDto = new DriverDto();
         driverDto.setRating(savedDriver.getRating());
+        driverDto.setAvailable(savedDriver.getAvailable());
         driverDto.setUser(new UserDto(
                 user.getName(), user.getEmail(), user.getRoles()
         ));

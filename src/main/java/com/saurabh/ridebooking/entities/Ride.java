@@ -5,6 +5,7 @@ import com.saurabh.ridebooking.entities.enums.RideStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.locationtech.jts.geom.Point;
 import java.time.LocalDateTime;
@@ -27,6 +28,11 @@ public class Ride {
     private Point dropOffLocation;
 
     private String otp;
+
+    // The database default lets the column be added to existing rides.
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private int wrongOtpAttempts;
 
     @CreationTimestamp
     private LocalDateTime createdTime;

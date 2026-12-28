@@ -65,7 +65,7 @@ class DriverAcceptanceTest {
                 new UsernamePasswordAuthenticationToken("driver@example.com", null)
         );
         when(userRepository.findByEmail("driver@example.com")).thenReturn(Optional.of(user));
-        when(driverRepository.findByUser(user)).thenReturn(Optional.of(driver));
+        when(driverRepository.findByUserForUpdate(user)).thenReturn(Optional.of(driver));
         when(rideRequestRepository.findById(8L)).thenReturn(Optional.of(request));
         when(rideService.createNewRide(request, driver)).thenReturn(ride);
 

@@ -85,11 +85,13 @@ public class RiderServiceImpl implements RiderService {
                         )
                 );
 
-        RideRequest rideRequest =
-                modelMapper.map(
-                        rideRequestDto,
-                        RideRequest.class
-                );
+        // Copy only the fields a rider may choose. Mapping the whole DTO would
+        // let a client-supplied id overwrite another rider's request.
+        RideRequest rideRequest = new RideRequest();
+
+        rideRequest.setPaymentMethod(
+                rideRequestDto.getPaymentMethod()
+        );
 
         rideRequest.setPickupLocation(
                 GeometryUtils.toPoint(

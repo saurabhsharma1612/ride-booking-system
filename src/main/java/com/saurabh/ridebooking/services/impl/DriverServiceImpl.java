@@ -57,6 +57,16 @@ public class DriverServiceImpl implements DriverService {
 
     private Driver getCurrentDriver() {
 
+        return driverRepository.findByUser(getCurrentUser())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Driver profile not found"
+                        )
+                );
+    }
+
+    private User getCurrentUser() {
+
         Authentication authentication =
                 SecurityContextHolder
                         .getContext()
@@ -64,17 +74,10 @@ public class DriverServiceImpl implements DriverService {
 
         String email = authentication.getName();
 
-        User user = userRepository.findByEmail(email)
+        return userRepository.findByEmail(email)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "User not found"
-                        )
-                );
-
-        return driverRepository.findByUser(user)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Driver profile not found"
                         )
                 );
     }
@@ -83,7 +86,10 @@ public class DriverServiceImpl implements DriverService {
     @Transactional
     public RideDto acceptRide(Long rideRequestId) {
 
-        Driver driver = getCurrentDriver();
+        // Lock the driver so simultaneous accepts run one at a time and cannot
+        // both pass the active ride check.
+        Driver driver = driverRepository.findByUserForUpdate(getCurrentUser())
+                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found"));
         RideRequest rideRequest = rideRequestRepository.findById(rideRequestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ride request not found"));
 

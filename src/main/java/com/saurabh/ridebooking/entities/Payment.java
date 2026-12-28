@@ -26,6 +26,9 @@ public class Payment {
 
     private Double amount;
 
+    /** The app's share of a wallet payment. The rest goes to the driver. */
+    private Double commission;
+
     @Enumerated(EnumType.STRING)
     private PaymentStatus paymentStatus;
 

@@ -1,6 +1,7 @@
 package com.saurabh.ridebooking.services.impl;
 
 import com.saurabh.ridebooking.dto.WalletDto;
+import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Payment;
 import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.Rider;
@@ -45,6 +46,8 @@ class PaymentAndWalletTest {
     private PaymentServiceImpl paymentService;
     private User user;
     private Wallet wallet;
+    private User driverUser;
+    private Wallet driverWallet;
 
     @BeforeEach
     void setUp() {
@@ -53,21 +56,28 @@ class PaymentAndWalletTest {
         transactionRepository = mock(WalletTransactionRepository.class);
         userRepository = mock(UserRepository.class);
         paymentService = new PaymentServiceImpl(
-                paymentRepository, walletRepository, transactionRepository
+                paymentRepository, walletRepository, transactionRepository, 10
         );
 
         user = new User();
+        user.setId(1L);
         user.setEmail("rider@example.com");
         wallet = new Wallet();
         wallet.setUser(user);
         wallet.setBalance(100.0);
+        driverUser = new User();
+        driverUser.setId(2L);
+        driverWallet = new Wallet();
+        driverWallet.setUser(driverUser);
+        driverWallet.setBalance(5.0);
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("rider@example.com", null)
         );
         when(userRepository.findByEmail("rider@example.com")).thenReturn(Optional.of(user));
         when(walletRepository.findByUser(user)).thenReturn(Optional.of(wallet));
-        when(walletRepository.findByUserForUpdate(user)).thenReturn(Optional.of(wallet));
+        when(walletRepository.findByUsersForUpdate(any()))
+                .thenReturn(List.of(wallet, driverWallet));
         when(paymentRepository.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -77,7 +87,7 @@ class PaymentAndWalletTest {
     }
 
     @Test
-    void walletRideIsDebitedAndRecorded() {
+    void walletRideMovesTheFareToTheDriverMinusCommission() {
         Ride ride = ride(PaymentMethod.WALLET, 60.456);
 
         Payment payment = paymentService.payForRide(ride);
@@ -86,12 +96,21 @@ class PaymentAndWalletTest {
         assertEquals(60.46, payment.getAmount());
         assertSame(ride, payment.getRide());
         assertEquals(39.54, wallet.getBalance());
+        assertEquals(6.05, payment.getCommission());
+        assertEquals(59.41, driverWallet.getBalance());
         ArgumentCaptor<WalletTransaction> saved =
                 ArgumentCaptor.forClass(WalletTransaction.class);
-        verify(transactionRepository).save(saved.capture());
-        assertEquals(TransactionType.DEBIT, saved.getValue().getTransactionType());
-        assertEquals(60.46, saved.getValue().getAmount());
-        assertSame(ride, saved.getValue().getRide());
+        verify(transactionRepository, times(2)).save(saved.capture());
+        WalletTransaction debit = saved.getAllValues().get(0);
+        assertSame(wallet, debit.getWallet());
+        assertEquals(TransactionType.DEBIT, debit.getTransactionType());
+        assertEquals(60.46, debit.getAmount());
+        assertSame(ride, debit.getRide());
+        WalletTransaction credit = saved.getAllValues().get(1);
+        assertSame(driverWallet, credit.getWallet());
+        assertEquals(TransactionType.CREDIT, credit.getTransactionType());
+        assertEquals(54.41, credit.getAmount());
+        assertSame(ride, credit.getRide());
     }
 
     @Test
@@ -109,6 +128,7 @@ class PaymentAndWalletTest {
         Payment payment = paymentService.payForRide(ride(PaymentMethod.WALLET, 100.01));
 
         assertEquals(PaymentStatus.PENDING, payment.getPaymentStatus());
+        assertEquals(5.0, driverWallet.getBalance());
         assertEquals(100.0, wallet.getBalance());
         verifyNoInteractions(transactionRepository);
     }
@@ -139,7 +159,21 @@ class PaymentAndWalletTest {
         assertEquals(PaymentStatus.CONFIRMED, older.getPaymentStatus());
         assertEquals(PaymentStatus.PENDING, newer.getPaymentStatus());
         assertEquals(20.1, wallet.getBalance());
-        verify(transactionRepository, times(2)).save(any());
+        assertEquals(113.0, driverWallet.getBalance());
+        verify(transactionRepository, times(3)).save(any());
+    }
+
+    @Test
+    void commissionMustBeAPercentage() {
+        for (double invalid : new double[]{-1, 100.5, Double.NaN}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new PaymentServiceImpl(
+                            paymentRepository, walletRepository,
+                            transactionRepository, invalid
+                    )
+            );
+        }
     }
 
     @Test
@@ -163,7 +197,7 @@ class PaymentAndWalletTest {
     private WalletServiceImpl walletService(boolean simulatedTopUpEnabled) {
         return new WalletServiceImpl(
                 userRepository, walletRepository, transactionRepository,
-                paymentService, simulatedTopUpEnabled
+                paymentRepository, paymentService, simulatedTopUpEnabled
         );
     }
 
@@ -175,6 +209,7 @@ class PaymentAndWalletTest {
 
     private Payment pending(double amount) {
         Payment payment = new Payment();
+        payment.setRide(ride(PaymentMethod.WALLET, amount));
         payment.setAmount(amount);
         payment.setPaymentStatus(PaymentStatus.PENDING);
         return payment;
@@ -183,8 +218,11 @@ class PaymentAndWalletTest {
     private Ride ride(PaymentMethod method, double fare) {
         Rider rider = new Rider();
         rider.setUser(user);
+        Driver driver = new Driver();
+        driver.setUser(driverUser);
         Ride ride = new Ride();
         ride.setRider(rider);
+        ride.setDriver(driver);
         ride.setPaymentMethod(method);
         ride.setFare(fare);
         return ride;

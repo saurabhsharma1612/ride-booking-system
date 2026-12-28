@@ -194,3 +194,18 @@ WHERE user_id = (
     FROM app_user
     WHERE email = 'driver.test@example.com'
 );
+
+-- ---------------------------------------------------------
+-- Driver wallet
+-- ---------------------------------------------------------
+
+INSERT INTO wallet (
+    user_id,
+    balance
+)
+SELECT
+    id,
+    0.0
+FROM app_user
+WHERE email = 'driver.test@example.com'
+    ON CONFLICT (user_id) DO NOTHING;

@@ -5,6 +5,7 @@ import com.saurabh.ridebooking.entities.Ride;
 import com.saurabh.ridebooking.entities.User;
 import com.saurabh.ridebooking.entities.enums.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,4 +20,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             User user,
             PaymentStatus paymentStatus
     );
+
+    @Query("""
+        SELECT DISTINCT p.ride.driver.user
+        FROM Payment p
+        WHERE p.ride.rider.user = :rider
+          AND p.paymentStatus = com.saurabh.ridebooking.entities.enums.PaymentStatus.PENDING
+        """)
+    List<User> findDriversAwaitingPaymentFrom(User rider);
 }

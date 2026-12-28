@@ -57,6 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RideOtpTest {
 
     private static final String OTP = "482913";
+    private static final String RIGHT = "{\"otp\":\"" + OTP + "\"}";
+    private static final String WRONG = "{\"otp\":\"111111\"}";
 
     private final RideRepository rideRepository = mock(RideRepository.class);
     private final DriverRepository driverRepository = mock(DriverRepository.class);
@@ -152,15 +154,59 @@ class RideOtpTest {
             "",
             "{}",
             "{\"otp\":\"\"}",
-            "{\"otp\":\"12345\"}",
-            "{\"otp\":\"111111\"}"
+            "{\"otp\":\"12345\"}"
     })
-    void aMissingOrWrongCodeDoesNotStartTheRide(String body) throws Exception {
+    void aMissingOrMalformedCodeDoesNotStartTheRideOrCountAsAnAttempt(String body) throws Exception {
         start(body).andExpect(status().isBadRequest());
 
         assertEquals(RideStatus.CONFIRMED, ride.getRideStatus());
         assertNull(ride.getStartedAt());
+        assertEquals(0, ride.getWrongOtpAttempts());
         verify(rideRepository, never()).save(any());
+    }
+
+    @Test
+    void aWrongCodeIsCountedAndTheRightOneStillWorksAfterFour() throws Exception {
+        for (int attemptsLeft = 4; attemptsLeft >= 1; attemptsLeft--) {
+            start(WRONG)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Incorrect OTP. Attempts left: " + attemptsLeft));
+        }
+        assertEquals(RideStatus.CONFIRMED, ride.getRideStatus());
+
+        start(RIGHT).andExpect(status().isOk());
+    }
+
+    @Test
+    void evenTheRightCodeIsRefusedAfterFiveWrongOnes() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            start(WRONG).andExpect(status().isBadRequest());
+        }
+
+        start(RIGHT).andExpect(status().isConflict());
+
+        assertEquals(RideStatus.CONFIRMED, ride.getRideStatus());
+        assertEquals(5, ride.getWrongOtpAttempts());
+    }
+
+    @Test
+    void aLockedRideCanStillBeCancelled() throws Exception {
+        ride.setWrongOtpAttempts(5);
+
+        mockMvc.perform(put("/driver/rides/9/cancel")).andExpect(status().isOk());
+
+        assertEquals(RideStatus.CANCELLED, ride.getRideStatus());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RideStatus.class, names = "CONFIRMED", mode = EnumSource.Mode.EXCLUDE)
+    void wrongCodesAreNotCountedOnceTheRideIsNoLongerWaiting(RideStatus rideStatus) throws Exception {
+        ride.setRideStatus(rideStatus);
+
+        start(WRONG).andExpect(status().isConflict());
+
+        assertEquals(0, ride.getWrongOtpAttempts());
     }
 
     @Test

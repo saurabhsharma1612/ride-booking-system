@@ -14,6 +14,7 @@ import com.saurabh.ridebooking.entities.RideRequest;
 import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.exceptions.ForbiddenException;
+import com.saurabh.ridebooking.exceptions.IncorrectOtpException;
 import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
 import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
@@ -35,6 +36,8 @@ import java.util.List;
 
 @Service
 public class DriverServiceImpl implements DriverService {
+
+    private static final int MAX_OTP_ATTEMPTS = 5;
 
     private final DriverRepository driverRepository;
     private final UserRepository userRepository;
@@ -242,11 +245,13 @@ public class DriverServiceImpl implements DriverService {
         driverRepository.save(driver);
     }
 
+    // A wrong OTP must still commit, or the failed attempt would not be counted.
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = IncorrectOtpException.class)
     public RideDto startRide(Long rideId, String otp) {
 
-        // Lock the driver so the rider cannot cancel the ride as it starts.
+        // Lock the driver so the rider cannot cancel the ride as it starts, and
+        // so simultaneous wrong guesses are all counted.
         Driver driver = getCurrentDriverForUpdate();
 
         Ride ride = rideService.getRideById(rideId);
@@ -258,8 +263,18 @@ public class DriverServiceImpl implements DriverService {
             );
         }
 
+        if (ride.getRideStatus() != RideStatus.CONFIRMED) {
+            throw new IllegalStateException("Ride is not waiting to start");
+        }
+
+        if (ride.getWrongOtpAttempts() >= MAX_OTP_ATTEMPTS) {
+            throw new IllegalStateException(
+                    "Too many incorrect OTPs. This ride can only be cancelled"
+            );
+        }
+
         if (ride.getOtp() == null || !ride.getOtp().equals(otp)) {
-            throw new IllegalArgumentException("Incorrect OTP");
+            throw countWrongOtp(ride);
         }
 
         Ride updatedRide =
@@ -269,6 +284,20 @@ public class DriverServiceImpl implements DriverService {
                 );
 
         return toRideDto(updatedRide);
+    }
+
+    private IncorrectOtpException countWrongOtp(Ride ride) {
+
+        // Saved when the transaction commits.
+        ride.setWrongOtpAttempts(ride.getWrongOtpAttempts() + 1);
+
+        int attemptsLeft = MAX_OTP_ATTEMPTS - ride.getWrongOtpAttempts();
+
+        return new IncorrectOtpException(
+                attemptsLeft > 0
+                        ? "Incorrect OTP. Attempts left: " + attemptsLeft
+                        : "Incorrect OTP. No attempts left, so this ride can only be cancelled"
+        );
     }
 
     @Override

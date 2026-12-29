@@ -22,7 +22,9 @@ import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.DriverService;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.utils.GeometryUtils;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.modelmapper.ModelMapper;
@@ -47,6 +49,8 @@ public class DriverServiceImpl implements DriverService {
     private final RideRequestRepository rideRequestRepository;
     private final PaymentService paymentService;
     private final GeometryFactory geometryFactory;
+    private final RideMapper rideMapper;
+    private final RideUpdatePublisher rideUpdatePublisher;
 
     public DriverServiceImpl(
             DriverRepository driverRepository,
@@ -55,7 +59,9 @@ public class DriverServiceImpl implements DriverService {
             RideService rideService, RatingService ratingService,
             RideRequestRepository rideRequestRepository,
             PaymentService paymentService,
-            GeometryFactory geometryFactory
+            GeometryFactory geometryFactory,
+            RideMapper rideMapper,
+            RideUpdatePublisher rideUpdatePublisher
     ) {
         this.driverRepository = driverRepository;
         this.userRepository = userRepository;
@@ -65,6 +71,8 @@ public class DriverServiceImpl implements DriverService {
         this.rideRequestRepository = rideRequestRepository;
         this.paymentService = paymentService;
         this.geometryFactory = geometryFactory;
+        this.rideMapper = rideMapper;
+        this.rideUpdatePublisher = rideUpdatePublisher;
     }
 
     private Driver getCurrentDriver() {
@@ -147,7 +155,7 @@ public class DriverServiceImpl implements DriverService {
         Driver driver = getCurrentDriverForUpdate();
         RideRequest rideRequest = getOfferForUpdate(rideRequestId, driver);
 
-        return toRideDto(rideService.createNewRide(rideRequest, driver));
+        return rideMapper.toDriverRideDto(rideService.createNewRide(rideRequest, driver));
     }
 
     @Override
@@ -186,7 +194,7 @@ public class DriverServiceImpl implements DriverService {
 
         rideService.findReplacementDriver(updatedRide);
 
-        return toRideDto(updatedRide);
+        return rideMapper.toDriverRideDto(updatedRide);
     }
 
     @Override
@@ -243,6 +251,9 @@ public class DriverServiceImpl implements DriverService {
                 GeometryUtils.toPoint(location, geometryFactory)
         );
         driverRepository.save(driver);
+
+        rideService.getActiveRides(driver)
+                .forEach(rideUpdatePublisher::driverMoved);
     }
 
     // A wrong OTP must still commit, or the failed attempt would not be counted.
@@ -283,7 +294,7 @@ public class DriverServiceImpl implements DriverService {
                         RideStatus.ONGOING
                 );
 
-        return toRideDto(updatedRide);
+        return rideMapper.toDriverRideDto(updatedRide);
     }
 
     private IncorrectOtpException countWrongOtp(Ride ride) {
@@ -328,7 +339,7 @@ public class DriverServiceImpl implements DriverService {
         driver.setAvailable(true);
         driverRepository.save(driver);
 
-        return toRideDto(updatedRide);
+        return rideMapper.toDriverRideDto(updatedRide);
     }
 
     @Override
@@ -377,7 +388,7 @@ public class DriverServiceImpl implements DriverService {
                 rideService.getAllRidesOfDriver(
                         driver,
                         PaginationUtils.createPageRequest(page, size)
-                ).map(this::toRideDto)
+                ).map(rideMapper::toDriverRideDto)
         );
     }
 
@@ -390,38 +401,7 @@ public class DriverServiceImpl implements DriverService {
                         driver,
                         RideRequestStatus.ASSIGNED
                 ).stream()
-                .map(this::toRideRequestDto)
+                .map(rideMapper::toRideRequestDto)
                 .toList();
-    }
-
-    private RideDto toRideDto(Ride ride) {
-
-        RideDto rideDto =
-                modelMapper.map(
-                        ride,
-                        RideDto.class
-                );
-
-        rideDto.setPickupLocation(
-                GeometryUtils.toLocationDto(
-                        ride.getPickupLocation()
-                )
-        );
-
-        rideDto.setDropLocation(
-                GeometryUtils.toLocationDto(
-                        ride.getDropOffLocation()
-                )
-        );
-
-        return rideDto;
-    }
-
-    private RideRequestDto toRideRequestDto(RideRequest rideRequest) {
-        RideRequestDto dto = modelMapper.map(rideRequest, RideRequestDto.class);
-        dto.setPickupLocation(GeometryUtils.toLocationDto(rideRequest.getPickupLocation()));
-        dto.setDropLocation(GeometryUtils.toLocationDto(rideRequest.getDropOffLocation()));
-        dto.setRideId(null);
-        return dto;
     }
 }

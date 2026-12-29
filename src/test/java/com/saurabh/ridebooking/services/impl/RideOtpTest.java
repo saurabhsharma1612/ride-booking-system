@@ -16,7 +16,9 @@ import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import org.junit.jupiter.api.AfterEach;
@@ -102,7 +104,8 @@ class RideOtpTest {
                 rideRequestRepository,
                 driverRepository,
                 mock(DriverMatchingStrategySelector.class),
-                mock(RideRequestProperties.class)
+                mock(RideRequestProperties.class),
+                mock(RideUpdatePublisher.class)
         );
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
@@ -114,7 +117,9 @@ class RideOtpTest {
                                 mock(RatingService.class),
                                 rideRequestRepository,
                                 mock(PaymentService.class),
-                                new GeometryFactory()
+                                new GeometryFactory(),
+                                new RideMapper(new ModelMapper()),
+                                mock(RideUpdatePublisher.class)
                         )),
                         new RiderController(new RiderServiceImpl(
                                 riderRepository,
@@ -125,7 +130,9 @@ class RideOtpTest {
                                 geometryFactory,
                                 rideService,
                                 mock(RatingService.class),
-                                mock(PaymentService.class)
+                                mock(PaymentService.class),
+                                new RideMapper(new ModelMapper()),
+                                mock(RideUpdatePublisher.class)
                         ))
                 )
                 .setControllerAdvice(new GlobalExceptionHandler())

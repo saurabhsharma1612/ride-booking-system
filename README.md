@@ -10,6 +10,7 @@ The project is in development. An [Android app](android/README.md) for trying it
 - **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that is declined or isn't answered in time moves to the next driver.
 - **Fares:** based on road distance, with optional surge pricing.
 - **Ride OTP:** the driver needs the rider's 6-digit code to start the ride, and has 5 attempts to enter it.
+- **Live updates:** riders and drivers get ride changes as they happen, and the rider can follow the driver's location.
 - **Payments:** cash or wallet. The app keeps a commission on wallet fares and pays the rest to the driver.
 - **Ratings:** riders and drivers rate each other after a ride.
 
@@ -111,6 +112,8 @@ Use any API client, such as Postman. Log in as each test account, then send its 
 6. **Driver ends the ride** with `PUT /driver/rides/{rideId}/end`. The fare is paid at this point.
 7. **Both leave a rating** with the `rate-driver` and `rate-rider` endpoints below.
 
+To watch the updates arrive, open `GET /rider/updates` and `GET /driver/updates` in two extra Postman tabs before step 2, each with that account's token. Both stay open and list every change while you follow the steps. During the ride, send `PUT /driver/location` as the driver to see the location reach the rider. In a terminal, use `curl -N -H "Authorization: Bearer <accessToken>" http://localhost:8080/rider/updates` (`curl.exe` in PowerShell).
+
 ## API
 
 ### Accounts
@@ -162,6 +165,28 @@ Available to riders and drivers.
 
 The ride and transaction lists accept `page` (from 0) and `size` (1 to 100, default 10).
 
+### Live updates
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/rider/updates` | Rider | Follow your requests, rides and driver |
+| GET | `/driver/updates` | Driver | Follow the requests offered to you and your rides |
+
+These use [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): the response stays open and each change arrives as an event with a name and JSON data. Send the token in the `Authorization` header, as with every other request. A browser's built-in `EventSource` can't do that, so a web app needs `fetch` or a library based on it.
+
+| Event | Sent to | Data |
+| --- | --- | --- |
+| `current-state` | Both, once on connecting | `rideRequests` and `rides` in progress. Riders also get `driverLocations`. |
+| `ride-request` | Rider | The request, when its status changes |
+| `ride-request` | Driver | A request that is now offered to you |
+| `offer-withdrawn` | Driver | The `rideRequestId` of an offer you no longer have, because you declined it, went offline or ran out of time, or the rider cancelled |
+| `ride` | Both | The ride, when its status changes. Only the rider's copy has the `otp`. |
+| `driver-location` | Rider | `rideId` and `location`, when a driver accepts and each time they send their location until the ride ends |
+
+Requests and rides have the same fields as in the other endpoints.
+
+The app should connect again whenever the connection ends, and replace what it shows with the new `current-state`. A request or ride that is no longer in it has finished. Connections end after 30 minutes so that the login is checked again. Each user can have 5 open as a rider and 5 as a driver, and opening another closes the oldest.
+
 ### Statuses
 
 - **Ride request:** `PENDING` while looking for a driver, `ASSIGNED` when offered to one, then `CONFIRMED` when accepted, `EXPIRED` if nobody accepts, or `CANCELLED` if the rider cancels first. If the driver cancels the ride, a `CONFIRMED` request goes back to `PENDING` or `ASSIGNED`.
@@ -198,6 +223,17 @@ If a driver cancels a ride they accepted, the app looks for another driver for t
 | `ride.request.max-wait` | `5m` | How long to look for a driver before the request expires |
 | `ride.request.check-interval` | `5s` | How often waiting requests are checked |
 
+### Live updates
+
+An update is sent only after its change is saved. Lines starting with `:` are keep-alives and can be ignored.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `live-updates.heartbeat-interval` | `15s` | How long a connection can be quiet before a keep-alive is sent |
+| `live-updates.max-connection-time` | `30m` | How long a connection lasts before the app has to connect again |
+
+Connections are kept in memory, so updates only reach users connected to the same copy of the app. Running several copies would need a message broker between them.
+
 ### Fares and payments
 
 The fare is 50 plus 15 per kilometre.
@@ -232,7 +268,7 @@ The `dev` profile updates the database to allow the `EXPIRED` status. An existin
 
 ## Tests
 
-One test starts the whole app, so the database must be running and both environment variables must be set. It uses the `dev` profile, which resets the test accounts.
+Two test classes start the whole app, so the database must be running and both environment variables must be set. They use the `dev` profile, which resets the test accounts. The live update tests also create their own users and delete them afterwards.
 
 ```bash
 sh mvnw test

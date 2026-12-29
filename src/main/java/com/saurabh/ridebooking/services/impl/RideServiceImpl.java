@@ -13,6 +13,7 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import com.saurabh.ridebooking.utils.GeometryUtils;
 import org.springframework.data.domain.Page;
@@ -22,20 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.EnumSet;
-import java.util.Set;
+import java.util.List;
 
 @Service
 public class RideServiceImpl implements RideService {
-
-    private static final Set<RideStatus> ACTIVE_RIDE_STATUSES =
-            EnumSet.of(RideStatus.CONFIRMED, RideStatus.ONGOING);
 
     private final RideRepository rideRepository;
     private final RideRequestRepository rideRequestRepository;
     private final DriverRepository driverRepository;
     private final DriverMatchingStrategySelector driverMatchingStrategySelector;
     private final RideRequestProperties rideRequestProperties;
+    private final RideUpdatePublisher rideUpdatePublisher;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -44,13 +42,15 @@ public class RideServiceImpl implements RideService {
             RideRequestRepository rideRequestRepository,
             DriverRepository driverRepository,
             DriverMatchingStrategySelector driverMatchingStrategySelector,
-            RideRequestProperties rideRequestProperties
+            RideRequestProperties rideRequestProperties,
+            RideUpdatePublisher rideUpdatePublisher
     ) {
         this.rideRepository = rideRepository;
         this.rideRequestRepository = rideRequestRepository;
         this.driverRepository = driverRepository;
         this.driverMatchingStrategySelector = driverMatchingStrategySelector;
         this.rideRequestProperties = rideRequestProperties;
+        this.rideUpdatePublisher = rideUpdatePublisher;
     }
 
     @Override
@@ -76,7 +76,10 @@ public class RideServiceImpl implements RideService {
             return null;
         }
 
-        return offerToNextDriver(rideRequest) ? rideRequest : null;
+        boolean offered = offerToNextDriver(rideRequest);
+        rideUpdatePublisher.requestChanged(rideRequest);
+
+        return offered ? rideRequest : null;
     }
 
     @Override
@@ -92,7 +95,9 @@ public class RideServiceImpl implements RideService {
             return;
         }
 
-        if (rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED) {
+        RideRequestStatus previousStatus = rideRequest.getRideRequestStatus();
+
+        if (previousStatus == RideRequestStatus.ASSIGNED) {
 
             if (rideRequest.getOfferedAt() != null
                     && rideRequest.getOfferedAt()
@@ -103,11 +108,11 @@ public class RideServiceImpl implements RideService {
 
             withdrawFromDriver(rideRequest);
 
-        } else if (rideRequest.getRideRequestStatus() != RideRequestStatus.PENDING) {
+        } else if (previousStatus != RideRequestStatus.PENDING) {
             return;
         }
 
-        offerOrExpire(rideRequest);
+        offerOrExpire(rideRequest, previousStatus);
     }
 
     @Override
@@ -121,7 +126,7 @@ public class RideServiceImpl implements RideService {
         }
 
         withdrawFromDriver(rideRequest);
-        offerOrExpire(rideRequest);
+        offerOrExpire(rideRequest, RideRequestStatus.ASSIGNED);
     }
 
     @Override
@@ -143,7 +148,7 @@ public class RideServiceImpl implements RideService {
 
         withdrawFromDriver(rideRequest);
         rideRequest.setSearchRestartedAt(LocalDateTime.now());
-        offerOrExpire(rideRequest);
+        offerOrExpire(rideRequest, RideRequestStatus.CONFIRMED);
     }
 
     private void withdrawFromDriver(RideRequest rideRequest) {
@@ -151,13 +156,24 @@ public class RideServiceImpl implements RideService {
         if (rideRequest.getDriver() != null) {
             rideRequest.getUnresponsiveDriverIds()
                     .add(rideRequest.getDriver().getId());
+
+            // After a cancelled ride there is no offer left to withdraw.
+            if (rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED) {
+                rideUpdatePublisher.offerWithdrawn(
+                        rideRequest,
+                        rideRequest.getDriver()
+                );
+            }
         }
         rideRequest.setDriver(null);
         rideRequest.setOfferedAt(null);
         rideRequest.setRideRequestStatus(RideRequestStatus.PENDING);
     }
 
-    private void offerOrExpire(RideRequest rideRequest) {
+    private void offerOrExpire(
+            RideRequest rideRequest,
+            RideRequestStatus previousStatus
+    ) {
 
         LocalDateTime searchStartedAt = rideRequest.getSearchRestartedAt() != null
                 ? rideRequest.getSearchRestartedAt()
@@ -168,11 +184,13 @@ public class RideServiceImpl implements RideService {
                 .isAfter(LocalDateTime.now())) {
             rideRequest.setRideRequestStatus(RideRequestStatus.EXPIRED);
             rideRequestRepository.save(rideRequest);
-            return;
+        } else if (!offerToNextDriver(rideRequest)) {
+            rideRequestRepository.save(rideRequest);
         }
 
-        if (!offerToNextDriver(rideRequest)) {
-            rideRequestRepository.save(rideRequest);
+        // Moving from one driver to the next changes nothing for the rider.
+        if (rideRequest.getRideRequestStatus() != previousStatus) {
+            rideUpdatePublisher.requestChanged(rideRequest);
         }
     }
 
@@ -209,6 +227,7 @@ public class RideServiceImpl implements RideService {
             rideRequest.setOfferedAt(LocalDateTime.now());
             rideRequest.setRideRequestStatus(RideRequestStatus.ASSIGNED);
             rideRequestRepository.save(rideRequest);
+            rideUpdatePublisher.offered(rideRequest);
             return true;
         }
 
@@ -273,6 +292,10 @@ public class RideServiceImpl implements RideService {
         driver.setAvailable(false);
         driverRepository.save(driver);
 
+        rideUpdatePublisher.requestChanged(rideRequest);
+        rideUpdatePublisher.rideChanged(savedRide);
+        rideUpdatePublisher.driverMoved(savedRide);
+
         return savedRide;
     }
 
@@ -302,7 +325,10 @@ public class RideServiceImpl implements RideService {
             );
         }
 
-        return rideRepository.save(ride);
+        Ride updatedRide = rideRepository.save(ride);
+        rideUpdatePublisher.rideChanged(updatedRide);
+
+        return updatedRide;
     }
 
     @Override
@@ -330,7 +356,16 @@ public class RideServiceImpl implements RideService {
 
         return rideRepository.existsByDriverAndRideStatusIn(
                 driver,
-                ACTIVE_RIDE_STATUSES
+                RideStatus.ACTIVE
+        );
+    }
+
+    @Override
+    public List<Ride> getActiveRides(Driver driver) {
+
+        return rideRepository.findByDriverAndRideStatusInOrderById(
+                driver,
+                RideStatus.ACTIVE
         );
     }
 

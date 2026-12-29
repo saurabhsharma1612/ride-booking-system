@@ -14,6 +14,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -153,6 +154,16 @@ public class GlobalExceptionHandler {
                                 .map(ConstraintViolation::getMessage)
                                 .collect(Collectors.joining("; "))
                 ));
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleLostConnection(
+            AsyncRequestNotUsableException ex
+    ) {
+
+        // An app that disconnects from live updates is normal, and there is
+        // nobody left to answer.
+        log.debug("The client disconnected", ex);
     }
 
     @ExceptionHandler(Exception.class)

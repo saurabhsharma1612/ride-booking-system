@@ -33,6 +33,12 @@ If it can't connect, open `http://192.168.1.5:8080/rider/profile` with your own 
   ```
 
   This covers networks that Windows has set to **Private**. You can check that in the Wi-Fi network's properties in Windows Settings.
+- If the backend runs in Docker, run `docker ps` and look at its ports. `127.0.0.1:8080->8080/tcp` means that only the PC itself can reach it. Create the container again with `-p 8080:8080` instead of `-p 127.0.0.1:8080:8080`. To keep the container as it is, forward the port in PowerShell opened as administrator, with your PC's own address:
+
+  ```powershell
+  netsh interface portproxy add v4tov4 listenaddress=192.168.1.5 listenport=8080 connectaddress=127.0.0.1 connectport=8080
+  ```
+
 - Your PC's address can change after a restart. Tap **Change** next to the server address on the login screen to enter the new one.
 
 In the Android emulator on the same PC, the address is `10.0.2.2`.

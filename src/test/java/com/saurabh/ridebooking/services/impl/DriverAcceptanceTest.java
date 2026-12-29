@@ -10,7 +10,9 @@ import com.saurabh.ridebooking.repository.RideRequestRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -49,7 +51,9 @@ class DriverAcceptanceTest {
                 mock(RatingService.class),
                 rideRequestRepository,
                 mock(PaymentService.class),
-                new GeometryFactory()
+                new GeometryFactory(),
+                new RideMapper(new ModelMapper()),
+                mock(RideUpdatePublisher.class)
         );
 
         User user = new User();
@@ -93,7 +97,9 @@ class DriverAcceptanceTest {
                 mock(RatingService.class),
                 rideRequestRepository,
                 mock(PaymentService.class),
-                new GeometryFactory()
+                new GeometryFactory(),
+                new RideMapper(new ModelMapper()),
+                mock(RideUpdatePublisher.class)
         );
 
         User user = new User();

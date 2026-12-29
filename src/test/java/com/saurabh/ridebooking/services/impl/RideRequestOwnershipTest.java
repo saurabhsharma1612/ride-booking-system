@@ -11,7 +11,9 @@ import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,9 @@ class RideRequestOwnershipTest {
                 new GeometryFactory(),
                 mock(RideService.class),
                 mock(RatingService.class),
-                mock(PaymentService.class)
+                mock(PaymentService.class),
+                new RideMapper(new ModelMapper()),
+                mock(RideUpdatePublisher.class)
         );
         User user = new User();
         user.setEmail("rider@example.com");

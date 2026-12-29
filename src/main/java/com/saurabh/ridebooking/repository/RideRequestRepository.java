@@ -10,9 +10,11 @@ import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.stereotype.Repository;
 
 import com.saurabh.ridebooking.entities.Driver;
+import com.saurabh.ridebooking.entities.Rider;
 import com.saurabh.ridebooking.entities.enums.RideRequestStatus;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +24,11 @@ public interface RideRequestRepository extends JpaRepository<RideRequest, Long> 
     List<RideRequest> findByDriverAndRideRequestStatus(
             Driver driver,
             RideRequestStatus rideRequestStatus
+    );
+
+    List<RideRequest> findByRiderAndRideRequestStatusInOrderById(
+            Rider rider,
+            Collection<RideRequestStatus> rideRequestStatuses
     );
 
     // Only the ids, so that each request can then be read fresh under a lock.

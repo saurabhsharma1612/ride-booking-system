@@ -53,7 +53,12 @@ docker compose start backend
 
 - `docker compose down` keeps the data. Adding `-v` deletes it.
 - The database takes its password from `.env` only the first time it starts. Changing it there later locks the backend out.
-- Changing `JWT_SECRET` logs everyone out.
+- To log everyone out, for example after a leak, change `JWT_SECRET`, start the server again with `docker compose up -d`, and run `docker compose exec db psql -U postgres -d ride_booking_db -c 'DELETE FROM login_session'`.
+- To make an account an [admin](../README.md#admin), put its email in this command:
+
+  ```bash
+  docker compose exec db psql -U postgres -d ride_booking_db -c "INSERT INTO user_roles (user_id, roles) SELECT id, 'ADMIN' FROM app_user WHERE email = 'you@example.com'"
+  ```
 
 ## Use another kind of hosting
 

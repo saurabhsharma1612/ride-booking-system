@@ -64,7 +64,7 @@ private fun Root(app: App) {
         return
     }
 
-    val bar = @Composable { AccountBar(account, session.accounts, app.store) }
+    val bar = @Composable { AccountBar(account, session.accounts, app.store, onLogOut = { app.logOut(account) }) }
 
     // Switching account or side starts on the first tab again.
     key(account.email, account.driving) {

@@ -6,7 +6,8 @@ The project is in development. An [Android app](android/README.md) for trying it
 
 ## Features
 
-- **Accounts:** signup, login with JWT, and separate rider and driver roles. A rider can also become a driver.
+- **Accounts:** signup, login with JWT, token refresh and logout, and separate rider and driver roles. A rider can also become a driver.
+- **Admin:** admins can look up users and rides through the API.
 - **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that is declined or isn't answered in time moves to the next driver.
 - **Fares:** based on road distance, with optional surge pricing. Riders can see an estimate before they request a ride.
 - **Ride OTP:** the driver needs the rider's 6-digit code to start the ride, and has 5 attempts to enter it.
@@ -50,7 +51,7 @@ Two environment variables are required:
 
 `DB_URL`, `DB_USERNAME` and `PORT` are optional and change the database address, the database user and the app's port.
 
-The commands below generate a new `JWT_SECRET` each time. Reuse the same value if you want logins to survive a restart.
+The commands below generate a new `JWT_SECRET` each time. With a new value, API clients have to get a new access token. The Android app does that by itself.
 
 **Windows (PowerShell)**
 
@@ -76,18 +77,19 @@ The API is then available at `http://localhost:8080`.
 
 ### Test accounts
 
-The `dev` profile adds two accounts, turns on simulated wallet top-ups and gives drivers longer to accept a request. Each start resets both accounts' ratings, the rider's wallet balance, and the driver's location and availability. Use this profile for development only.
+The `dev` profile adds three accounts, turns on simulated wallet top-ups and gives drivers longer to accept a request. Each start resets the passwords, the rider's and driver's ratings, the rider's wallet balance, and the driver's location and availability. Use this profile for development only.
 
 | Role | Email | Password |
 | --- | --- | --- |
 | Rider, with 1000 in the wallet | `rider.test@example.com` | `Rider@123` |
 | Driver, in central Bengaluru | `driver.test@example.com` | `Driver@123` |
+| Admin | `admin.test@example.com` | `Admin@123` |
 
 ## Try a ride
 
-Use any API client, such as Postman. Log in as each test account, then send its token with every request as `Authorization: Bearer <accessToken>`.
+Use any API client, such as Postman. Log in as the test rider and the test driver, then send its token with every request as `Authorization: Bearer <accessToken>`.
 
-1. **Log in** with `POST /auth/login`. The response contains the `accessToken`.
+1. **Log in** with `POST /auth/login`. The response contains the `accessToken`, valid for one hour, and a `refreshToken` to get the next one with.
 
    ```json
    { "email": "rider.test@example.com", "password": "Rider@123" }
@@ -129,7 +131,9 @@ Both use the `prod` profile, which has no test accounts and no simulated top-ups
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | POST | `/auth/signup` | Public | Create a rider account with `name`, `email` and `password` (8 to 72 characters) |
-| POST | `/auth/login` | Public | Get an access token, valid for 24 hours |
+| POST | `/auth/login` | Public | Get an access token, valid for 1 hour, and a refresh token |
+| POST | `/auth/refresh` | Public | Exchange a `refreshToken` for a new access token and a new refresh token |
+| POST | `/auth/logout` | Public | End the login that the `refreshToken` belongs to. Both of its tokens stop working at once. |
 | POST | `/auth/driver/onboard` | Rider | Also become a driver. Send `currentLocation` with `latitude` and `longitude`. |
 
 ### Rider
@@ -174,6 +178,26 @@ Available to riders and drivers.
 
 The ride and transaction lists accept `page` (from 0) and `size` (1 to 100, default 10).
 
+### Admin
+
+Only for accounts with the `ADMIN` role. These endpoints only read, and never show passwords or ride OTPs.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/admin/users` | List users, newest first. `search` looks in names and emails, and `role` is `USER`, `DRIVER` or `ADMIN`. |
+| GET | `/admin/users/{userId}` | View one user with their ratings, wallet balance and whether they are available as a driver |
+| GET | `/admin/rides` | List rides, newest first. Filter by `status`, and by `userId` for the rides someone took or drove. |
+| GET | `/admin/rides/{rideId}` | View one ride |
+
+The lists accept `page` and `size` like the others. All filters are optional, for example `/admin/rides?status=ONGOING&userId=3`.
+
+Nobody can sign up as an admin. To make an existing account one, run this in the database:
+
+```sql
+INSERT INTO user_roles (user_id, roles)
+SELECT id, 'ADMIN' FROM app_user WHERE email = 'you@example.com';
+```
+
 ### Live updates
 
 | Method | Path | Access | Purpose |
@@ -212,12 +236,23 @@ Errors have this form:
 | Status | Meaning |
 | --- | --- |
 | 400 | The request is invalid |
-| 401 | Wrong email or password |
-| 403 | You aren't allowed to do this. The response body is empty if the token is missing or invalid. |
+| 401 | Wrong email or password, or a refresh token that no longer works |
+| 403 | You aren't allowed to do this. The response body is empty if the access token is missing, expired or logged out. |
 | 404 | Not found |
 | 409 | Not possible in the current state, such as rating a ride that hasn't ended |
 
 ## How it works
+
+### Logins
+
+Each login lasts until it is logged out or hasn't been refreshed for 30 days, and each phone has its own. When an access token expires, the app sends its refresh token to `/auth/refresh` and gets a new pair.
+
+Always keep the newest refresh token. The one before it still works, in case an answer got lost on the way. If an even older one is used, somebody may have copied it, so that login ends and the user has to log in again.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `jwt.expiration` | `1h` | How long an access token works |
+| `jwt.refresh-expiration` | `30d` | How long a login lasts without being refreshed |
 
 ### Driver matching
 
@@ -277,7 +312,7 @@ The `dev` profile updates the database to allow the `EXPIRED` status. An existin
 
 ## Tests
 
-Three test classes start the whole app, so the database must be running and both environment variables must be set. Two use the `dev` profile, which resets the test accounts. The live update tests also create their own users and delete them afterwards.
+Four test classes start the whole app, so the database must be running and both environment variables must be set. Three use the `dev` profile, which resets the test accounts. The live update tests also create their own users and delete them afterwards.
 
 ```bash
 sh mvnw test

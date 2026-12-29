@@ -45,6 +45,21 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `logging in again replaces both tokens`() {
+        store.signIn(account("rider", token = "new").copy(refreshToken = "new refresh"))
+        assertEquals("new refresh", store.session.value.active?.refreshToken)
+    }
+
+    @Test
+    fun `reads what version 1-1 saved`() {
+        val saved = """{"serverAddress":"http://pc:8080","activeEmail":"a","accounts":
+            [{"name":"A","email":"a","roles":["USER"],"token":"t","driving":false}]}"""
+        val account = SessionStore(MemoryStorage(saved)).session.value.active
+        assertEquals("t", account?.token)
+        assertNull(account?.refreshToken)
+    }
+
+    @Test
     fun `another server means logging in again`() {
         store.setServerAddress("http://other:8080")
         assertEquals(Session("http://other:8080"), store.session.value)

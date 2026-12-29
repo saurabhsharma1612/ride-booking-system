@@ -62,7 +62,8 @@ To use your own accounts, sign up twice. In one of them, tap **Account**, then *
 
 ## Good to know
 
-- Several accounts can stay logged in. **Account** at the top switches between them.
+- Several accounts can stay logged in. **Account** at the top switches between them. An account stays logged in until you log out or don't open it for 30 days.
+- Admin accounts only work through the [API](../README.md#admin), not in the app.
 - The quick choices for pickup and drop-off are in Bengaluru, because the backend's test driver is there. A driver is only found within 10 km of the pickup.
 - **Follow this phone's location** on the driver's side sends the phone's real position while the app is open. Leave it off to test with places in Bengaluru, because riders only find drivers within 10 km.
 - With live updates, changes show up at once. With a backend that doesn't have them, the app checks every 3 seconds and the rider's map leaves out the driver.

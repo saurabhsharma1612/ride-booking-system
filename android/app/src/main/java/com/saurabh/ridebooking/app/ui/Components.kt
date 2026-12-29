@@ -246,7 +246,12 @@ fun ScrollingColumn(insets: PaddingValues, content: @Composable ColumnScope.() -
 
 /** Shows who is logged in, and switches between accounts. */
 @Composable
-fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
+fun AccountBar(
+    account: Account,
+    accounts: List<Account>,
+    store: SessionStore,
+    onLogOut: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -296,7 +301,7 @@ fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
             )
             DropdownMenuItem(
                 text = { Text("Log out") },
-                onClick = { open = false; store.signOut(account.email) },
+                onClick = { open = false; onLogOut() },
             )
         }
     }

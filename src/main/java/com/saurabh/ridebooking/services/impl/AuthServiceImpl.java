@@ -1,8 +1,8 @@
 package com.saurabh.ridebooking.services.impl;
 
-import com.saurabh.ridebooking.configs.JwtService;
 import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.DriverOnboardingDto;
+import com.saurabh.ridebooking.dto.LoginResponseDto;
 import com.saurabh.ridebooking.dto.SignupDto;
 import com.saurabh.ridebooking.dto.UserDto;
 import com.saurabh.ridebooking.entities.Rider;
@@ -15,10 +15,10 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.repository.WalletRepository;
 import com.saurabh.ridebooking.services.AuthService;
+import com.saurabh.ridebooking.services.LoginSessionService;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,7 +39,7 @@ public class AuthServiceImpl implements AuthService {
     private final DriverRepository driverRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
-    private final JwtService jwtService;
+    private final LoginSessionService loginSessionService;
     private final GeometryFactory geometryFactory;
 
     public AuthServiceImpl(
@@ -47,8 +47,9 @@ public class AuthServiceImpl implements AuthService {
             RiderRepository riderRepository,
             WalletRepository walletRepository,
             DriverRepository driverRepository,
-            PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager, JwtService jwtService
-            , GeometryFactory geometryFactory
+            PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager,
+            LoginSessionService loginSessionService,
+            GeometryFactory geometryFactory
     ) {
         this.userRepository = userRepository;
         this.riderRepository = riderRepository;
@@ -56,7 +57,7 @@ public class AuthServiceImpl implements AuthService {
         this.driverRepository = driverRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
-        this.jwtService = jwtService;
+        this.loginSessionService = loginSessionService;
         this.geometryFactory = geometryFactory;
     }
 
@@ -136,7 +137,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public String login(String email, String password) {
+    public LoginResponseDto login(String email, String password) {
 
         Authentication authentication =
                 authenticationManager.authenticate(
@@ -146,10 +147,10 @@ public class AuthServiceImpl implements AuthService {
                         )
                 );
 
-        UserDetails userDetails =
-                (UserDetails) authentication.getPrincipal();
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        return jwtService.generateAccessToken(userDetails);
+        return loginSessionService.start(user);
     }
 
 }

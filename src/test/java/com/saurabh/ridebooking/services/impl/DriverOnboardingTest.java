@@ -1,6 +1,5 @@
 package com.saurabh.ridebooking.services.impl;
 
-import com.saurabh.ridebooking.configs.JwtService;
 import com.saurabh.ridebooking.dto.DriverDto;
 import com.saurabh.ridebooking.dto.DriverOnboardingDto;
 import com.saurabh.ridebooking.dto.LocationDto;
@@ -10,6 +9,7 @@ import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.repository.WalletRepository;
+import com.saurabh.ridebooking.services.LoginSessionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -50,7 +50,7 @@ class DriverOnboardingTest {
                 driverRepository,
                 mock(PasswordEncoder.class),
                 mock(AuthenticationManager.class),
-                mock(JwtService.class),
+                mock(LoginSessionService.class),
                 new GeometryFactory()
         );
         SecurityContextHolder.getContext().setAuthentication(

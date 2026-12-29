@@ -15,6 +15,8 @@ data class Account(
     val email: String,
     val roles: Set<Role>,
     val token: String,
+    /** Null if the account logged in to a backend that has no refresh tokens. */
+    val refreshToken: String? = null,
     /**
      * The request the rider is waiting on. The backend can't list a rider's
      * requests, so the app has to remember it.
@@ -71,8 +73,12 @@ class SessionStore(private val storage: SessionStorage) {
 
     fun signIn(account: Account) = update { session ->
         val known = session.accounts.find { it.email == account.email }
-        val merged = known?.copy(name = account.name, roles = account.roles, token = account.token)
-            ?: account
+        val merged = known?.copy(
+            name = account.name,
+            roles = account.roles,
+            token = account.token,
+            refreshToken = account.refreshToken,
+        ) ?: account
         session.copy(
             accounts = session.accounts.filter { it.email != account.email } + merged,
             activeEmail = account.email,

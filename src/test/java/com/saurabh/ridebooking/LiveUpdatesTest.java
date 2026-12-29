@@ -223,6 +223,27 @@ class LiveUpdatesTest {
     }
 
     @Test
+    void loggingOutEndsTheUpdatesOfThatLogin() throws Exception {
+        String login = "{\"email\":\"" + emails.getFirst()
+                + "\",\"password\":\"Password@1\"}";
+        JsonNode other = json.readTree(
+                send(null, "POST", "/auth/login", login).body()
+        );
+        Updates staying = listen("/rider/updates", rider);
+        Updates leaving = listen("/rider/updates", other.get("accessToken").asString());
+        staying.next("current-state");
+        leaving.next("current-state");
+
+        assertEquals(204, send(null, "POST", "/auth/logout",
+                "{\"refreshToken\":\"" + other.get("refreshToken").asString() + "\"}")
+                .statusCode());
+
+        leaving.thread.join(5000);
+        assertFalse(leaving.thread.isAlive(), "Still open after logging out");
+        assertRequest(staying, requestRide(), "ASSIGNED");
+    }
+
+    @Test
     void onlyTheNewestConnectionsStayOpen() throws Exception {
         List<Updates> connections = new ArrayList<>();
         for (int i = 0; i < 6; i++) {

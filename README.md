@@ -2,7 +2,7 @@
 
 A REST API for booking rides, built with Spring Boot and PostgreSQL. Riders request a ride, nearby drivers are offered it one at a time, and the fare is paid in cash or from an in-app wallet.
 
-The project is in development. It has no user interface, and no real payment provider is connected yet.
+The project is in development. An [Android app](android/README.md) for trying it out is in the `android` folder. No real payment provider is connected yet.
 
 ## Features
 

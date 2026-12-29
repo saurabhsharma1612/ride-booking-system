@@ -1,0 +1,46 @@
+name: Server setup
+
+on:
+  pull_request:
+    paths: ["deploy/**", "Dockerfile", ".dockerignore", "pom.xml", "src/main/**", ".github/workflows/deploy.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/**", "Dockerfile", ".dockerignore", "pom.xml", "src/main/**", ".github/workflows/deploy.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Starts everything the way a real server would. Nothing is published.
+  smoke-test:
+    name: Start and check (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cheap and free servers are often Arm, so check both kinds
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: deploy
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # For localhost, Caddy signs its own certificate, so curl needs -k
+      - name: Start the server
+        run: |
+          {
+            echo "DOMAIN=localhost"
+            echo "DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_SECRET=$(openssl rand -base64 32)"
+          } > .env
+          docker compose up --build --detach
+
+      - name: Check it
+        run: bash smoke-test.sh https://localhost -k
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs

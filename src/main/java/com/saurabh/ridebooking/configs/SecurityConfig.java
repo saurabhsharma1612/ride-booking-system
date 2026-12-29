@@ -40,6 +40,8 @@ public class SecurityConfig {
                         // was checked when it was opened
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/**").permitAll()
+                        // Only says whether the app is up, for hosting services
+                        .requestMatchers("/actuator/health").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(

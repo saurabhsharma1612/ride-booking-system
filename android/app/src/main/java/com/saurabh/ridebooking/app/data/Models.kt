@@ -48,6 +48,13 @@ enum class RideRequestStatus { PENDING, ASSIGNED, CANCELLED, CONFIRMED, EXPIRED 
 @Serializable
 enum class RideStatus { CANCELLED, CONFIRMED, ONGOING, ENDED }
 
+/** Where a ride would go, sent to ask what it would cost. */
+@Serializable
+data class Route(val pickupLocation: GeoPoint, val dropLocation: GeoPoint)
+
+@Serializable
+data class FareQuote(val fare: Double)
+
 @Serializable
 data class NewRideRequest(
     val pickupLocation: GeoPoint,

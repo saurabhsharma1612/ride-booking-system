@@ -1,6 +1,8 @@
 package com.saurabh.ridebooking.controllers;
 
 import com.saurabh.ridebooking.dto.DriverDto;
+import com.saurabh.ridebooking.dto.FareEstimateDto;
+import com.saurabh.ridebooking.dto.FareEstimateRequestDto;
 import com.saurabh.ridebooking.dto.PageResponseDto;
 import com.saurabh.ridebooking.dto.RideRequestDto;
 import com.saurabh.ridebooking.dto.RiderDto;
@@ -24,6 +26,17 @@ public class RiderController {
 
     public RiderController(RiderService riderService) {
         this.riderService = riderService;
+    }
+
+    @PostMapping("/ride/estimate")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<FareEstimateDto> estimateFare(
+            @RequestBody @Valid FareEstimateRequestDto fareEstimateRequestDto
+    ) {
+
+        return ResponseEntity.ok(
+                riderService.estimateFare(fareEstimateRequestDto)
+        );
     }
 
     @PostMapping("/ride/request")

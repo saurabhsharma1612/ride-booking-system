@@ -8,7 +8,7 @@ The project is in development. An [Android app](android/README.md) for trying it
 
 - **Accounts:** signup, login with JWT, and separate rider and driver roles. A rider can also become a driver.
 - **Driver matching:** finds the nearest or the highest-rated driver using PostGIS. A request that is declined or isn't answered in time moves to the next driver.
-- **Fares:** based on road distance, with optional surge pricing.
+- **Fares:** based on road distance, with optional surge pricing. Riders can see an estimate before they request a ride.
 - **Ride OTP:** the driver needs the rider's 6-digit code to start the ride, and has 5 attempts to enter it.
 - **Live updates:** riders and drivers get ride changes as they happen, and the rider can follow the driver's location.
 - **Payments:** cash or wallet. The app keeps a commission on wallet fares and pays the rest to the driver.
@@ -129,6 +129,7 @@ To watch the updates arrive, open `GET /rider/updates` and `GET /driver/updates`
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/rider/profile` | View your profile |
+| POST | `/rider/ride/estimate` | Get the `fare` for a `pickupLocation` and `dropLocation` without requesting a ride |
 | POST | `/rider/ride/request` | Request a ride. `paymentMethod` is `CASH` or `WALLET`. |
 | GET | `/rider/ride/request/{rideRequestId}` | Check the status of a request |
 | PUT | `/rider/ride/request/{rideRequestId}/cancel` | Cancel a request before a driver accepts it |
@@ -236,7 +237,7 @@ Connections are kept in memory, so updates only reach users connected to the sam
 
 ### Fares and payments
 
-The fare is 50 plus 15 per kilometre.
+The fare is 50 plus 15 per kilometre. Riders can ask for an estimate first, which is worked out in the same way. The fare is set when the ride is requested, so it can differ from the estimate if the routing server answers only one of the two.
 
 A wallet ride can only be requested if the balance covers the fare and no earlier ride is unpaid. If the balance has dropped by the time the ride ends, the fare stays unpaid until the rider tops up.
 

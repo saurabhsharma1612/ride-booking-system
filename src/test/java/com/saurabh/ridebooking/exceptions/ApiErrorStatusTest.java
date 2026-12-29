@@ -87,6 +87,22 @@ class ApiErrorStatusTest {
                 .andExpect(status().isForbidden());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"pickupLocation\":{\"latitude\":12.97,\"longitude\":77.59}}",
+            "{\"dropLocation\":{\"latitude\":12.97,\"longitude\":77.59}}",
+            "{\"pickupLocation\":{\"latitude\":91,\"longitude\":77.59},"
+                    + "\"dropLocation\":{\"latitude\":12.97,\"longitude\":77.59}}"
+    })
+    void rejectsAnEstimateWithoutAValidRoute(String body) throws Exception {
+        mockMvc.perform(post("/rider/ride/estimate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(riderService);
+    }
+
     @Test
     void requestMistakesKeepTheirOwnStatus() throws Exception {
         mockMvc.perform(put("/rider/rides/abc/cancel"))

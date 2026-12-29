@@ -16,8 +16,8 @@ android {
         // From 37, Android blocks connections to devices on the same Wi-Fi
         // until the user grants a permission. The backend runs on such a device.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {

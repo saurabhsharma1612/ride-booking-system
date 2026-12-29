@@ -52,7 +52,7 @@ class ApiClient(
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(Duration.ofSeconds(5))
-        // Requesting a ride waits for the routing server first.
+        // Working out a fare waits for the routing server first.
         .readTimeout(Duration.ofSeconds(15))
         .build()
 
@@ -92,6 +92,9 @@ class ApiClient(
         if (e is LoggedOutException || e.status != 403) throw e
         send<DriverProfile>("GET", "/driver/profile", accessToken, null).user
     }
+
+    suspend fun estimateFare(email: String, route: Route): FareQuote =
+        call("POST", "/rider/ride/estimate", email, route)
 
     suspend fun requestRide(email: String, body: NewRideRequest): RideRequest =
         call("POST", "/rider/ride/request", email, body)

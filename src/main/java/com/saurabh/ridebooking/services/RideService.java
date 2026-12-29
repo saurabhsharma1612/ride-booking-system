@@ -9,6 +9,8 @@ import com.saurabh.ridebooking.entities.enums.RideStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
+import java.util.List;
+
 public interface RideService {
 
     Ride getRideById(Long rideId);
@@ -20,6 +22,8 @@ public interface RideService {
     Ride getRideByIdForUpdate(Long rideId);
 
     boolean hasActiveRide(Driver driver);
+
+    List<Ride> getActiveRides(Driver driver);
 
     RideRequest matchWithDrivers(RideRequestDto rideRequestDto);
 

@@ -74,6 +74,8 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
 
     Optional<Driver> findByUser(User user);
 
+    Optional<Driver> findByUser_Id(long userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM Driver d WHERE d.user = :user")
     Optional<Driver> findByUserForUpdate(User user);

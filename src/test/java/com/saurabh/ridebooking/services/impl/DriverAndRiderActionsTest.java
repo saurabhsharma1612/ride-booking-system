@@ -19,6 +19,8 @@ import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import org.junit.jupiter.api.AfterEach;
@@ -97,7 +99,8 @@ class DriverAndRiderActionsTest {
                 rideRequestRepository,
                 driverRepository,
                 matching,
-                new RideRequestProperties(Duration.ofSeconds(30), Duration.ofMinutes(5))
+                new RideRequestProperties(Duration.ofSeconds(30), Duration.ofMinutes(5)),
+                mock(RideUpdatePublisher.class)
         );
         driverService = new DriverServiceImpl(
                 driverRepository,
@@ -107,7 +110,9 @@ class DriverAndRiderActionsTest {
                 mock(RatingService.class),
                 rideRequestRepository,
                 mock(PaymentService.class),
-                geometryFactory
+                geometryFactory,
+                new RideMapper(new ModelMapper()),
+                mock(RideUpdatePublisher.class)
         );
         riderService = new RiderServiceImpl(
                 riderRepository,
@@ -118,7 +123,9 @@ class DriverAndRiderActionsTest {
                 geometryFactory,
                 rideService,
                 mock(RatingService.class),
-                mock(PaymentService.class)
+                mock(PaymentService.class),
+                new RideMapper(new ModelMapper()),
+                mock(RideUpdatePublisher.class)
         );
     }
 

@@ -4,6 +4,10 @@ import com.saurabh.ridebooking.app.data.Ride
 import com.saurabh.ridebooking.app.data.RideRequest
 import com.saurabh.ridebooking.app.data.RideRequestStatus
 import com.saurabh.ridebooking.app.data.RideStatus
+import com.saurabh.ridebooking.app.data.Route
+
+/** The price of [route] before it is requested. Without a [fare] it is still being worked out, or it [failed]. */
+data class FareEstimate(val route: Route, val fare: Double? = null, val failed: Boolean = false)
 
 /** What a rider is doing right now, which decides what the screen shows. */
 sealed interface RiderStage {

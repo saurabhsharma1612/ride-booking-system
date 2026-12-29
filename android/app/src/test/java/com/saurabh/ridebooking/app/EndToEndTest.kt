@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -61,9 +62,12 @@ class EndToEndTest {
         picture("login")
         tap("Test rider")
         chooseRoute()
+        waitFor("Estimated fare")
+        val estimate = readFare()
         picture("request")
         tap("Request ride")
         waitFor("Finding you a driver")
+        assertEquals(estimate, readFare())
         picture("searching")
         tap("Cancel request")
         waitFor("Where to?")
@@ -216,6 +220,9 @@ class EndToEndTest {
     }
 
     private fun readOtp() = compose.onNode(hasText(Regex("[0-9]{6}"))).fetchSemanticsNode()
+        .config[SemanticsProperties.Text].single().text
+
+    private fun readFare() = compose.onNode(hasText(Regex("₹[0-9.,]+"))).fetchSemanticsNode()
         .config[SemanticsProperties.Text].single().text
 
     private fun switchTo(name: String) {

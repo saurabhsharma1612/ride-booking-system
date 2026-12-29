@@ -2,7 +2,9 @@ package com.saurabh.ridebooking.app.rider
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -11,7 +13,9 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +30,7 @@ import com.saurabh.ridebooking.app.data.NewRideRequest
 import com.saurabh.ridebooking.app.data.PaymentMethod
 import com.saurabh.ridebooking.app.data.Ride
 import com.saurabh.ridebooking.app.data.RideStatus
+import com.saurabh.ridebooking.app.data.Route
 import com.saurabh.ridebooking.app.map.RideMap
 import com.saurabh.ridebooking.app.places.PlacePicker
 import com.saurabh.ridebooking.app.places.parseCoordinates
@@ -79,6 +84,12 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
 
     val pickup: GeoPoint? = pickupText?.let(::parseCoordinates)
     val drop: GeoPoint? = dropText?.let(::parseCoordinates)
+    val route = if (pickup != null && drop != null && pickup != drop) Route(pickup, drop) else null
+
+    LaunchedEffect(route) { route?.let(viewModel::estimateFare) }
+    val latestEstimate by viewModel.estimate.collectAsStateWithLifecycle()
+    // Never shows the price of the route that was chosen before.
+    val estimate = route?.let { latestEstimate?.takeIf { it.route == route } ?: FareEstimate(route) }
 
     stage.notice?.let { Notice(it, onDismiss = viewModel::dismissNotice) }
     Title("Where to?")
@@ -100,15 +111,20 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
         }
     }
 
+    estimate?.let { EstimatedFare(it) { viewModel.estimateFare(it.route) } }
     MainButton(
         "Request ride",
-        { viewModel.requestRide(NewRideRequest(pickup!!, drop!!, payment)) },
-        enabled = pickup != null && drop != null && pickup != drop,
+        { route?.let { viewModel.requestRide(NewRideRequest(it.pickupLocation, it.dropLocation, payment)) } },
+        // Waits for the price, but a price that can't be had doesn't stop the ride.
+        enabled = estimate != null && (estimate.fare != null || estimate.failed),
         busy = busy,
     )
     SupportingText(
-        if (pickup != null && pickup == drop) "Pickup and drop-off are the same place."
-        else "You'll see the fare next. Cancelling is free until the ride starts."
+        when {
+            pickup != null && pickup == drop -> "Pickup and drop-off are the same place."
+            route == null -> "Choose a pickup and a drop-off to see the fare."
+            else -> "Cancelling is free until the ride starts."
+        }
     )
     // Below the button, which has to stay in view on a small phone.
     if (pickup != null && drop != null) RideMap(pickup, drop)
@@ -123,6 +139,25 @@ private fun ChooseRide(stage: RiderStage.Choosing, busy: Boolean, viewModel: Rid
             },
             onDismiss = { picking = null },
         )
+    }
+}
+
+@Composable
+private fun EstimatedFare(estimate: FareEstimate, onRetry: () -> Unit) = Row(
+    // As tall as the fare, so that the button doesn't move when it arrives.
+    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    when {
+        estimate.fare != null -> Fare(estimate.fare, "Estimated fare")
+        estimate.failed -> {
+            SupportingText(
+                "Couldn't get the fare. You can still request, and you'll see it then.",
+                Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) { Text("Try again") }
+        }
+        else -> SupportingText("Getting the fare…")
     }
 }
 

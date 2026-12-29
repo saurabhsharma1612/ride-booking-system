@@ -72,6 +72,20 @@ public class RiderServiceImpl implements RiderService {
         this.rideUpdatePublisher = rideUpdatePublisher;
     }
 
+    // Not transactional, so no database connection is held while the routing
+    // server answers.
+    @Override
+    public FareEstimateDto estimateFare(
+            FareEstimateRequestDto fareEstimateRequestDto
+    ) {
+
+        RideRequestDto route = new RideRequestDto();
+        route.setPickupLocation(fareEstimateRequestDto.getPickupLocation());
+        route.setDropLocation(fareEstimateRequestDto.getDropLocation());
+
+        return new FareEstimateDto(calculateFare(route));
+    }
+
     @Override
     @Transactional
     public RideRequestDto requestRide(
@@ -127,11 +141,7 @@ public class RiderServiceImpl implements RiderService {
                 RideRequestStatus.PENDING
         );
 
-        double fare = MoneyUtils.round(
-                fareCalculationStrategySelector
-                        .getStrategy()
-                        .calculateFare(rideRequestDto)
-        );
+        double fare = calculateFare(rideRequestDto);
 
         if (rideRequest.getPaymentMethod() == PaymentMethod.WALLET) {
             paymentService.ensureWalletCanPay(user, fare);
@@ -161,6 +171,15 @@ public class RiderServiceImpl implements RiderService {
         }
 
         return response;
+    }
+
+    /** Used for estimates and requests alike, so that both give the same fare. */
+    private double calculateFare(RideRequestDto rideRequestDto) {
+        return MoneyUtils.round(
+                fareCalculationStrategySelector
+                        .getStrategy()
+                        .calculateFare(rideRequestDto)
+        );
     }
 
     @Override

@@ -43,6 +43,8 @@ If it can't connect, open `http://192.168.1.5:8080/rider/profile` with your own 
 
 In the Android emulator on the same PC, the address is `10.0.2.2`.
 
+For a backend [on the internet](../deploy/README.md), enter its full address, starting with `https://`.
+
 ## Try a full ride on one phone
 
 1. On the login screen, tap **Test driver**. If it shows as offline, tap **Go online**.

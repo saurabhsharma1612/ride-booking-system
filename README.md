@@ -45,8 +45,10 @@ Two environment variables are required:
 
 | Variable | Value |
 | --- | --- |
-| `DB_PASSWORD` | Password of the `postgres` database user |
+| `DB_PASSWORD` | Password of the database user |
 | `JWT_SECRET` | Base64 text that decodes to at least 32 random bytes. It signs the login tokens, so keep it private. |
+
+`DB_URL`, `DB_USERNAME` and `PORT` are optional and change the database address, the database user and the app's port.
 
 The commands below generate a new `JWT_SECRET` each time. Reuse the same value if you want logins to survive a restart.
 
@@ -113,6 +115,12 @@ Use any API client, such as Postman. Log in as each test account, then send its 
 7. **Both leave a rating** with the `rate-driver` and `rate-rider` endpoints below.
 
 To watch the updates arrive, open `GET /rider/updates` and `GET /driver/updates` in two extra Postman tabs before step 2, each with that account's token. Both stay open and list every change while you follow the steps. During the ride, send `PUT /driver/location` as the driver to see the location reach the rider. In a terminal, use `curl -N -H "Authorization: Bearer <accessToken>" http://localhost:8080/rider/updates` (`curl.exe` in PowerShell).
+
+## Put it online
+
+[`deploy`](deploy/README.md) runs the backend, the database and HTTPS on one server with Docker. The `Dockerfile` also runs the backend on its own, on services that provide the database.
+
+Both use the `prod` profile, which has no test accounts and no simulated top-ups. `GET /actuator/health` is public and says whether the app is up.
 
 ## API
 
@@ -269,7 +277,7 @@ The `dev` profile updates the database to allow the `EXPIRED` status. An existin
 
 ## Tests
 
-Two test classes start the whole app, so the database must be running and both environment variables must be set. They use the `dev` profile, which resets the test accounts. The live update tests also create their own users and delete them afterwards.
+Three test classes start the whole app, so the database must be running and both environment variables must be set. Two use the `dev` profile, which resets the test accounts. The live update tests also create their own users and delete them afterwards.
 
 ```bash
 sh mvnw test
@@ -277,4 +285,4 @@ sh mvnw test
 
 On Windows, use `.\mvnw.cmd test`.
 
-GitHub also runs the tests on every pull request and on every push to `main`. The setup is in `.github/workflows/tests.yml`.
+GitHub also runs the tests on every pull request and on every push to `main`. The setup is in `.github/workflows/tests.yml`. When the backend or the `deploy` folder changes, `.github/workflows/deploy.yml` also starts the whole server setup and checks it with `deploy/smoke-test.sh`.

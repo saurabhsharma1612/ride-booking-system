@@ -1,0 +1,5 @@
+# Caddy gets and renews the HTTPS certificate by itself, and sends visitors who
+# use http:// to https://.
+{$DOMAIN} {
+	reverse_proxy backend:8080
+}

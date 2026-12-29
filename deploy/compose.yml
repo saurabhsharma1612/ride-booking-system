@@ -1,0 +1,49 @@
+# Runs the whole backend on one server. See README.md in this folder.
+name: ride-booking
+
+services:
+  db:
+    build: db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ride_booking_db
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Checking over TCP waits for the real server, not the temporary one used during setup
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres -d ride_booking_db
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Neither this nor the database is open to the internet. Only Caddy is.
+  backend:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/ride_booking_db
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      TZ: ${TZ:-Asia/Kolkata}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  db-data:
+  caddy-data:

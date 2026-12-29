@@ -16,7 +16,9 @@ import com.saurabh.ridebooking.repository.RiderRepository;
 import com.saurabh.ridebooking.repository.UserRepository;
 import com.saurabh.ridebooking.services.PaymentService;
 import com.saurabh.ridebooking.services.RatingService;
+import com.saurabh.ridebooking.services.RideMapper;
 import com.saurabh.ridebooking.services.RideService;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.services.RiderService;
 import com.saurabh.ridebooking.strategies.RideFareCalculationStrategySelector;
 import com.saurabh.ridebooking.utils.GeometryUtils;
@@ -41,6 +43,8 @@ public class RiderServiceImpl implements RiderService {
     private final RideService rideService;
     private final RatingService ratingService;
     private final PaymentService paymentService;
+    private final RideMapper rideMapper;
+    private final RideUpdatePublisher rideUpdatePublisher;
 
     public RiderServiceImpl(
             RiderRepository riderRepository,
@@ -51,7 +55,9 @@ public class RiderServiceImpl implements RiderService {
             GeometryFactory geometryFactory,
             RideService rideService,
             RatingService ratingService,
-            PaymentService paymentService
+            PaymentService paymentService,
+            RideMapper rideMapper,
+            RideUpdatePublisher rideUpdatePublisher
     ) {
         this.riderRepository = riderRepository;
         this.userRepository = userRepository;
@@ -62,6 +68,8 @@ public class RiderServiceImpl implements RiderService {
         this.rideService = rideService;
         this.ratingService = ratingService;
         this.paymentService = paymentService;
+        this.rideMapper = rideMapper;
+        this.rideUpdatePublisher = rideUpdatePublisher;
     }
 
     @Override
@@ -134,7 +142,7 @@ public class RiderServiceImpl implements RiderService {
         RideRequest savedRideRequest =
                 rideRequestRepository.save(rideRequest);
 
-        RideRequestDto response = toRideRequestDto(savedRideRequest);
+        RideRequestDto response = rideMapper.toRideRequestDto(savedRideRequest);
 
         RideRequest assignedRideRequest =
                 rideService.matchWithDrivers(response);
@@ -170,7 +178,7 @@ public class RiderServiceImpl implements RiderService {
 
         checkOwner(rideRequest, rider);
 
-        return toRideRequestDto(rideRequest);
+        return rideMapper.toRideRequestDto(rideRequest);
     }
 
     @Override
@@ -189,6 +197,9 @@ public class RiderServiceImpl implements RiderService {
 
         checkOwner(rideRequest, rider);
 
+        boolean wasOffered =
+                rideRequest.getRideRequestStatus() == RideRequestStatus.ASSIGNED;
+
         switch (rideRequest.getRideRequestStatus()) {
             case PENDING, ASSIGNED ->
                     rideRequest.setRideRequestStatus(RideRequestStatus.CANCELLED);
@@ -203,7 +214,17 @@ public class RiderServiceImpl implements RiderService {
             );
         }
 
-        return toRideRequestDto(rideRequestRepository.save(rideRequest));
+        RideRequest cancelledRequest = rideRequestRepository.save(rideRequest);
+
+        rideUpdatePublisher.requestChanged(cancelledRequest);
+        if (wasOffered && cancelledRequest.getDriver() != null) {
+            rideUpdatePublisher.offerWithdrawn(
+                    cancelledRequest,
+                    cancelledRequest.getDriver()
+            );
+        }
+
+        return rideMapper.toRideRequestDto(cancelledRequest);
     }
 
     private void checkOwner(RideRequest rideRequest, Rider rider) {
@@ -243,7 +264,7 @@ public class RiderServiceImpl implements RiderService {
             updatedRide.getDriver().setAvailable(true);
         }
 
-        return toRideDto(updatedRide);
+        return rideMapper.toRiderRideDto(updatedRide);
     }
 
     @Override
@@ -292,7 +313,7 @@ public class RiderServiceImpl implements RiderService {
                 rideService.getAllRidesOfRider(
                         rider,
                         PaginationUtils.createPageRequest(page, size)
-                ).map(this::toRideDto)
+                ).map(rideMapper::toRiderRideDto)
         );
     }
 
@@ -318,60 +339,5 @@ public class RiderServiceImpl implements RiderService {
                                 "Rider profile not found"
                         )
                 );
-    }
-
-    private RideRequestDto toRideRequestDto(RideRequest rideRequest) {
-
-        RideRequestDto dto =
-                modelMapper.map(
-                        rideRequest,
-                        RideRequestDto.class
-                );
-
-        dto.setPickupLocation(
-                GeometryUtils.toLocationDto(
-                        rideRequest.getPickupLocation()
-                )
-        );
-
-        dto.setDropLocation(
-                GeometryUtils.toLocationDto(
-                        rideRequest.getDropOffLocation()
-                )
-        );
-
-        dto.setRideId(null);
-
-        return dto;
-    }
-
-    private RiderRideDto toRideDto(Ride ride) {
-
-        RiderRideDto rideDto =
-                modelMapper.map(
-                        ride,
-                        RiderRideDto.class
-                );
-
-        rideDto.setPickupLocation(
-                GeometryUtils.toLocationDto(
-                        ride.getPickupLocation()
-                )
-        );
-
-        rideDto.setDropLocation(
-                GeometryUtils.toLocationDto(
-                        ride.getDropOffLocation()
-                )
-        );
-
-        // The code is only useful until the driver starts the ride.
-        rideDto.setOtp(
-                ride.getRideStatus() == RideStatus.CONFIRMED
-                        ? ride.getOtp()
-                        : null
-        );
-
-        return rideDto;
     }
 }

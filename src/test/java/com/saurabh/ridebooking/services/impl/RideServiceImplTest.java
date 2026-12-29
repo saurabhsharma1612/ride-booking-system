@@ -12,6 +12,7 @@ import com.saurabh.ridebooking.entities.enums.RideStatus;
 import com.saurabh.ridebooking.repository.DriverRepository;
 import com.saurabh.ridebooking.repository.RideRepository;
 import com.saurabh.ridebooking.repository.RideRequestRepository;
+import com.saurabh.ridebooking.services.RideUpdatePublisher;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategy;
 import com.saurabh.ridebooking.strategies.DriverMatchingStrategySelector;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +62,8 @@ class RideServiceImplTest {
                 new RideRequestProperties(
                         Duration.ofSeconds(30),
                         Duration.ofMinutes(5)
-                )
+                ),
+                mock(RideUpdatePublisher.class)
         );
     }
 

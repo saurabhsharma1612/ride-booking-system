@@ -85,6 +85,28 @@ data class Ride(
 }
 
 @Serializable
+data class Wallet(val balance: Double, val outstandingAmount: Double = 0.0)
+
+@Serializable
+data class TopUpBody(val amount: Double)
+
+@Serializable
+enum class TransactionType { CREDIT, DEBIT }
+
+@Serializable
+enum class TransactionMethod { BANKING, RIDE }
+
+@Serializable
+data class WalletTransaction(
+    val id: Long,
+    val amount: Double,
+    val transactionType: TransactionType,
+    val transactionMethod: TransactionMethod,
+    val rideId: Long? = null,
+    val timeStamp: String? = null,
+)
+
+@Serializable
 data class Page<T>(val content: List<T>, val page: Int, val totalPages: Int)
 
 @Serializable

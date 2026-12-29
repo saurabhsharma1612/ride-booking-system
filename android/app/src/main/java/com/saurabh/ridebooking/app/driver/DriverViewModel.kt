@@ -4,6 +4,8 @@ import com.saurabh.ridebooking.app.data.ApiClient
 import com.saurabh.ridebooking.app.data.GeoPoint
 import com.saurabh.ridebooking.app.data.SessionStore
 import com.saurabh.ridebooking.app.ui.LiveViewModel
+import com.saurabh.ridebooking.app.ui.rateRide
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +18,8 @@ class DriverViewModel(
 
     private val mutableStage = MutableStateFlow<DriverStage>(DriverStage.Loading)
     val stage: StateFlow<DriverStage> = mutableStage.asStateFlow()
+
+    override val liveUpdates = api.liveUpdates(email, "/driver/updates")
 
     override suspend fun load() {
         val account = store.session.value.accounts.find { it.email == email } ?: return
@@ -48,6 +52,21 @@ class DriverViewModel(
         api.updateDriverLocation(email, location)
         store.updateAccount(email) { it.copy(driverLocation = location) }
     }
+
+    /** The phone moved while its location is shared. */
+    suspend fun phoneMoved(location: GeoPoint) {
+        try {
+            api.updateDriverLocation(email, location)
+            store.updateAccount(email) { it.copy(driverLocation = location) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The next position follows soon, and refreshing reports lasting trouble.
+        }
+    }
+
+    fun rate(rideId: Long, stars: Int) =
+        act { rateRide(api, store, email, driving = true, rideId, stars) }
 
     fun accept(requestId: Long) = act { show(DriverStage.OnRide(api.acceptOffer(email, requestId))) }
 

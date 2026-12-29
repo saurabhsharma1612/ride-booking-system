@@ -4,6 +4,7 @@ import android.app.Application
 import com.saurabh.ridebooking.app.data.ApiClient
 import com.saurabh.ridebooking.app.data.PreferencesStorage
 import com.saurabh.ridebooking.app.data.SessionStore
+import org.osmdroid.config.Configuration
 
 class App : Application() {
 
@@ -15,6 +16,12 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // OpenStreetMap refuses apps that don't say who they are.
+        Configuration.getInstance().apply {
+            userAgentValue = packageName
+            osmdroidBasePath = cacheDir.resolve("map")
+            osmdroidTileCache = cacheDir.resolve("map/tiles")
+        }
         store = SessionStore(PreferencesStorage(this))
         api = ApiClient(
             serverAddress = { store.session.value.serverAddress },

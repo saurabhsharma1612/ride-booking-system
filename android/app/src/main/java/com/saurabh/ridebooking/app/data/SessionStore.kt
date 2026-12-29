@@ -22,6 +22,12 @@ data class Account(
     val rideRequestId: Long? = null,
     /** The ride being followed, kept until its ending has been shown. */
     val rideId: Long? = null,
+    /** Shows the driver's side of the app instead of the rider's. */
+    val driving: Boolean = Role.USER !in roles,
+    /** The same as [rideId], for a ride this account drives. */
+    val drivenRideId: Long? = null,
+    /** Where this phone last told the backend the driver is. It can't be read back. */
+    val driverLocation: GeoPoint? = null,
 )
 
 @Serializable
@@ -63,7 +69,8 @@ class SessionStore(private val storage: SessionStorage) {
 
     fun signIn(account: Account) = update { session ->
         val known = session.accounts.find { it.email == account.email }
-        val merged = account.copy(rideRequestId = known?.rideRequestId, rideId = known?.rideId)
+        val merged = known?.copy(name = account.name, roles = account.roles, token = account.token)
+            ?: account
         session.copy(
             accounts = session.accounts.filter { it.email != account.email } + merged,
             activeEmail = account.email,

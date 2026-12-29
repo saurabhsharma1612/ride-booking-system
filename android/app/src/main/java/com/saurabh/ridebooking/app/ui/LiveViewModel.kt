@@ -1,6 +1,11 @@
 package com.saurabh.ridebooking.app.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.saurabh.ridebooking.app.data.LoggedOutException
 import com.saurabh.ridebooking.app.data.SessionStore
@@ -15,6 +20,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+/** Refreshes while the screen is visible, and stops when the app is in the background. */
+@Composable
+fun KeepFresh(viewModel: LiveViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepFresh() }
+    }
+}
 
 data class Status(
     /** An action the person started is running. */

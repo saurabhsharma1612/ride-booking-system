@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.saurabh.ridebooking.app.data.Account
+import com.saurabh.ridebooking.app.data.Role
 import com.saurabh.ridebooking.app.data.SessionStore
 import java.util.Locale
 
@@ -210,6 +212,16 @@ private fun RouteStop(label: String, place: String, onChange: (() -> Unit)?) = R
     }
 }
 
+@Composable
+fun Fare(amount: Double, caption: String) = Row(
+    Modifier.fillMaxWidth(),
+    Arrangement.SpaceBetween,
+    Alignment.CenterVertically,
+) {
+    Text(rupees(amount), style = MaterialTheme.typography.displaySmall)
+    SupportingText(caption)
+}
+
 /** A screen with the account bar on top and scrolling content. */
 @Composable
 fun AppScreen(
@@ -232,13 +244,6 @@ fun ScrollingColumn(insets: PaddingValues, content: @Composable ColumnScope.() -
     content = content,
 )
 
-@Composable
-fun EmptyScreen(topBar: @Composable () -> Unit, title: String, text: String) =
-    AppScreen(topBar) {
-        Title(title)
-        Text(text)
-    }
-
 /** Shows who is logged in, and switches between accounts. */
 @Composable
 fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
@@ -251,13 +256,16 @@ fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            account.name,
-            Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium,
-        )
+        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Text(
+                account.name,
+                Modifier.weight(1f, fill = false),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            ModeTag(account.driving)
+        }
         TextButton(onClick = { open = true }) { Text("Account") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             accounts.filter { it.email != account.email }.forEach { other ->
@@ -266,6 +274,22 @@ fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
                     onClick = { open = false; store.switchTo(other.email) },
                 )
             }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        when {
+                            account.driving -> "Switch to riding"
+                            Role.DRIVER in account.roles -> "Switch to driving"
+                            else -> "Become a driver"
+                        }
+                    )
+                },
+                enabled = Role.USER in account.roles,
+                onClick = {
+                    open = false
+                    store.updateAccount(account.email) { it.copy(driving = !it.driving) }
+                },
+            )
             DropdownMenuItem(
                 text = { Text("Add another account") },
                 onClick = { open = false; store.addAnother() },
@@ -277,3 +301,15 @@ fun AccountBar(account: Account, accounts: List<Account>, store: SessionStore) {
         }
     }
 }
+
+/** Tells the two sides of the app apart when switching between them on one phone. */
+@Composable
+private fun ModeTag(driving: Boolean) = Text(
+    if (driving) "Driver" else "Rider",
+    Modifier
+        .clip(RoundedCornerShape(4.dp))
+        .background(if (driving) Palette.AutoGreen else Palette.PlateYellow)
+        .padding(horizontal = 8.dp, vertical = 2.dp),
+    color = if (driving) Color.White else Palette.Ink,
+    style = MaterialTheme.typography.labelMedium,
+)

@@ -1,5 +1,7 @@
 package com.saurabh.ridebooking.configs;
 
+import com.saurabh.ridebooking.configs.JwtService.AccessToken;
+import com.saurabh.ridebooking.services.LoginSessionService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,18 +15,25 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Optional;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    /** Request attribute with the id of the login that sent the request. */
+    public static final String SESSION_ID = "loginSessionId";
+
     private final JwtService jwtService;
+    private final LoginSessionService loginSessionService;
     private final UserDetailsService userDetailsService;
 
     public JwtAuthFilter(
             JwtService jwtService,
+            LoginSessionService loginSessionService,
             UserDetailsService userDetailsService
     ) {
         this.jwtService = jwtService;
+        this.loginSessionService = loginSessionService;
         this.userDetailsService = userDetailsService;
     }
 
@@ -42,19 +51,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        String token = authHeader.substring(7);
+        Optional<AccessToken> token = jwtService
+                .readAccessToken(authHeader.substring(7))
+                .filter(valid -> loginSessionService.isActive(valid.sessionId()));
 
-        if (!jwtService.isTokenValid(token)) {
+        if (token.isEmpty()) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String email = jwtService.extractEmail(token);
+        request.setAttribute(SESSION_ID, token.get().sessionId());
 
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
 
             UserDetails userDetails =
-                    userDetailsService.loadUserByUsername(email);
+                    userDetailsService.loadUserByUsername(token.get().email());
 
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(

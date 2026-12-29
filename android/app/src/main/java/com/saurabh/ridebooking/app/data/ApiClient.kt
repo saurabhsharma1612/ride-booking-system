@@ -12,6 +12,8 @@ import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -44,7 +46,12 @@ class UnreachableException(address: String, cause: Throwable) : Exception(
 class ApiClient(
     private val serverAddress: () -> String,
     private val token: (email: String) -> String?,
+    private val refreshToken: (email: String) -> String? = { null },
+    private val onRefreshed: (email: String, login: LoginResult) -> Unit = { _, _ -> },
 ) {
+    /** Several screens can find out at once that the login needs refreshing. */
+    private val refreshing = Mutex()
+
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
@@ -78,19 +85,28 @@ class ApiClient(
 
     /** Logs in and finds out who the account belongs to. */
     suspend fun logIn(email: String, password: String): Account {
-        val accessToken = call<LoginBody, LoginResult>(
+        val login = call<LoginBody, LoginResult>(
             "POST", "/auth/login", null, LoginBody(email, password),
-        ).accessToken
-        val user = findUser(accessToken)
-        return Account(user.name, user.email, user.roles, accessToken)
+        )
+        val user = findUser(login.accessToken)
+        return Account(user.name, user.email, user.roles, login.accessToken, login.refreshToken)
     }
+
+    /** Makes the backend forget a login, so that its tokens stop working. */
+    suspend fun logOut(refreshToken: String): Unit =
+        call("POST", "/auth/logout", null, RefreshBody(refreshToken))
 
     /** An account may have only one of the two profiles. */
     private suspend fun findUser(accessToken: String): User = try {
         send<RiderProfile>("GET", "/rider/profile", accessToken, null).user
     } catch (e: ApiException) {
         if (e is LoggedOutException || e.status != 403) throw e
-        send<DriverProfile>("GET", "/driver/profile", accessToken, null).user
+        try {
+            send<DriverProfile>("GET", "/driver/profile", accessToken, null).user
+        } catch (e: ApiException) {
+            if (e is LoggedOutException || e.status != 403) throw e
+            throw ApiException(403, "This account is neither a rider nor a driver, so it can't be used in the app.")
+        }
     }
 
     suspend fun estimateFare(email: String, route: Route): FareQuote =
@@ -210,22 +226,55 @@ class ApiClient(
     }
 
     private suspend inline fun <reified T> get(path: String, email: String): T =
-        send("GET", path, tokenOf(email), null)
+        withLogin(email) { send("GET", path, it, null) }
 
     private suspend inline fun <reified T> put(path: String, email: String): T =
-        send("PUT", path, tokenOf(email), ByteArray(0).toRequestBody())
+        withLogin(email) { send("PUT", path, it, ByteArray(0).toRequestBody()) }
 
     private suspend inline fun <reified B, reified T> call(
         method: String,
         path: String,
         email: String?,
         body: B,
-    ): T = send(
-        method,
-        path,
-        email?.let(::tokenOf),
-        json.encodeToString(serializer<B>(), body).toRequestBody(JSON),
-    )
+    ): T {
+        val requestBody = json.encodeToString(serializer<B>(), body).toRequestBody(JSON)
+        return if (email == null) {
+            send(method, path, null, requestBody)
+        } else {
+            withLogin(email) { send(method, path, it, requestBody) }
+        }
+    }
+
+    /**
+     * Tries once more with a new token if the current one has expired. That is
+     * safe for every request, because the backend refused the first one unseen.
+     */
+    private suspend inline fun <T> withLogin(
+        email: String,
+        request: (accessToken: String) -> T,
+    ): T {
+        val used = tokenOf(email)
+        return try {
+            request(used)
+        } catch (_: LoggedOutException) {
+            request(refresh(email, used))
+        }
+    }
+
+    /** Gets a token to replace [expired], unless another request already has. */
+    private suspend fun refresh(email: String, expired: String): String = refreshing.withLock {
+        val current = tokenOf(email)
+        if (current != expired) return current
+
+        val refreshToken = refreshToken(email) ?: throw LoggedOutException()
+        val login: LoginResult = try {
+            call("POST", "/auth/refresh", null, RefreshBody(refreshToken))
+        } catch (e: ApiException) {
+            throw if (e.status == 401) LoggedOutException() else e
+        }
+        onRefreshed(email, login)
+        login.accessToken
+    }
 
     private fun tokenOf(email: String): String = token(email) ?: throw LoggedOutException()
 

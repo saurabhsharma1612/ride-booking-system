@@ -1,5 +1,6 @@
 package com.saurabh.ridebooking.controllers;
 
+import com.saurabh.ridebooking.configs.JwtAuthFilter;
 import com.saurabh.ridebooking.entities.User;
 import com.saurabh.ridebooking.exceptions.ResourceNotFoundException;
 import com.saurabh.ridebooking.repository.UserRepository;
@@ -10,10 +11,12 @@ import com.saurabh.ridebooking.services.RideStateService;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.security.Principal;
+import java.util.UUID;
 
 @RestController
 public class LiveUpdateController {
@@ -34,24 +37,32 @@ public class LiveUpdateController {
 
     @GetMapping(value = "/rider/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("hasRole('USER')")
-    public SseEmitter getRiderUpdates(Principal principal) {
+    public SseEmitter getRiderUpdates(
+            Principal principal,
+            @RequestAttribute(JwtAuthFilter.SESSION_ID) UUID sessionId
+    ) {
 
         long userId = getUserId(principal);
 
         return connections.open(
                 new Channel(Audience.RIDER, userId),
+                sessionId,
                 () -> rideStateService.getRiderState(userId)
         );
     }
 
     @GetMapping(value = "/driver/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("hasRole('DRIVER')")
-    public SseEmitter getDriverUpdates(Principal principal) {
+    public SseEmitter getDriverUpdates(
+            Principal principal,
+            @RequestAttribute(JwtAuthFilter.SESSION_ID) UUID sessionId
+    ) {
 
         long userId = getUserId(principal);
 
         return connections.open(
                 new Channel(Audience.DRIVER, userId),
+                sessionId,
                 () -> rideStateService.getDriverState(userId)
         );
     }

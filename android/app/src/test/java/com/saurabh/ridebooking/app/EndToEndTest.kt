@@ -182,6 +182,16 @@ class EndToEndTest {
     }
 
     @Test
+    fun `logging out shows the login screen again`() {
+        tap("Test rider")
+        waitFor("Where to?")
+        tap("Account")
+        tap("Log out")
+        waitFor("Test accounts")
+        assertTrue(compose.onAllNodesWithText("Continue as Test Rider").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun `a pickup can be chosen on the map`() {
         tap("Test rider")
         waitFor("Where to?")

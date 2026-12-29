@@ -10,7 +10,14 @@ data class SignupBody(val name: String, val email: String, val password: String)
 data class LoginBody(val email: String, val password: String)
 
 @Serializable
-data class LoginResult(val accessToken: String)
+data class LoginResult(
+    val accessToken: String,
+    /** Exchanged for a new login when the access token expires. Null from an older backend. */
+    val refreshToken: String? = null,
+)
+
+@Serializable
+data class RefreshBody(val refreshToken: String)
 
 @Serializable
 enum class Role { USER, ADMIN, DRIVER }

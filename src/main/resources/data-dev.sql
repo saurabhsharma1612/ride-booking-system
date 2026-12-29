@@ -209,3 +209,34 @@ SELECT
 FROM app_user
 WHERE email = 'driver.test@example.com'
     ON CONFLICT (user_id) DO NOTHING;
+
+
+-- ---------------------------------------------------------
+-- Test Admin, who is neither a rider nor a driver
+-- Email: admin.test@example.com
+-- Password: Admin@123
+-- ---------------------------------------------------------
+
+INSERT INTO app_user (
+    name,
+    email,
+    password
+)
+VALUES (
+           'Test Admin',
+           'admin.test@example.com',
+           '$2a$10$30L4ZnJv2SJX2Q.kxvaeQO.1BP.eVKKN8yC1tVyDOzXZY2am..h8i'
+       )
+    ON CONFLICT (email) DO UPDATE
+    SET password = EXCLUDED.password;
+
+INSERT INTO user_roles (user_id, roles)
+SELECT id, 'ADMIN'
+FROM app_user
+WHERE email = 'admin.test@example.com'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM user_roles
+    WHERE user_id = app_user.id
+      AND roles = 'ADMIN'
+);

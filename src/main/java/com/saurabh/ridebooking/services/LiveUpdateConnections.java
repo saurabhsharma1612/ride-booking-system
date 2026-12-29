@@ -2,6 +2,7 @@ package com.saurabh.ridebooking.services;
 
 import com.saurabh.ridebooking.configs.LiveUpdateProperties;
 import com.saurabh.ridebooking.services.LiveUpdate.Channel;
+import com.saurabh.ridebooking.services.LoginSessionService.SessionEnded;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextClosedEvent;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -48,11 +50,13 @@ public class LiveUpdateConnections {
      * Opens a connection whose first update is the current state. Changes made
      * while the state is being read are kept and sent after it, so none is lost.
      */
-    public SseEmitter open(Channel channel, Supplier<?> currentState) {
+    public SseEmitter open(
+            Channel channel, UUID sessionId, Supplier<?> currentState
+    ) {
 
         SseEmitter emitter =
                 new SseEmitter(properties.maxConnectionTime().toMillis());
-        Connection connection = new Connection(channel, emitter);
+        Connection connection = new Connection(channel, sessionId, emitter);
 
         emitter.onTimeout(emitter::complete);
         emitter.onCompletion(connection::closedByServer);
@@ -79,6 +83,15 @@ public class LiveUpdateConnections {
 
         connections.getOrDefault(update.channel(), List.of())
                 .forEach(connection -> connection.add(update));
+    }
+
+    /** Nothing more is sent to an app that has logged out. */
+    @TransactionalEventListener
+    public void closeFor(SessionEnded ended) {
+
+        connections.values().forEach(open -> open.stream()
+                .filter(connection -> connection.sessionId.equals(ended.sessionId()))
+                .forEach(Connection::close));
     }
 
     /** Open connections would otherwise hold up a graceful shutdown. */
@@ -122,6 +135,7 @@ public class LiveUpdateConnections {
     private final class Connection {
 
         private final Channel channel;
+        private final UUID sessionId;
         private final SseEmitter emitter;
         private final BlockingQueue<LiveUpdate> waiting =
                 new LinkedBlockingQueue<>(MAX_WAITING_UPDATES);
@@ -129,8 +143,9 @@ public class LiveUpdateConnections {
         private volatile boolean closed;
         private volatile boolean finished;
 
-        private Connection(Channel channel, SseEmitter emitter) {
+        private Connection(Channel channel, UUID sessionId, SseEmitter emitter) {
             this.channel = channel;
+            this.sessionId = sessionId;
             this.emitter = emitter;
         }
 

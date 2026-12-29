@@ -45,6 +45,7 @@ login="\"email\":\"$email\",\"password\":\"Smoke-$RANDOM-$RANDOM\""
 expect 201 "sign up" "$server/auth/signup" -d "{\"name\":\"Smoke test\",$login}"
 expect 200 "log in" "$server/auth/login" -d "{$login}"
 token=$(sed 's/.*"accessToken":"\([^"]*\)".*/\1/' "$body")
+refresh_token=$(sed 's/.*"refreshToken":"\([^"]*\)".*/\1/' "$body")
 auth="Authorization: Bearer $token"
 
 expect 409 "free wallet credit is off" -H "$auth" "$server/wallet/top-up" -d '{"amount":100}'
@@ -59,3 +60,8 @@ curl -sSN --max-time 20 "${curl_options[@]}" -H "$auth" "$server/rider/updates" 
 grep -q '^event:current-state' "$body" || fail "live updates"
 grep -q '^:' "$body" || fail "live updates stay open"
 echo "ok: live updates arrive and stay open"
+
+expect 403 "riders can't open the admin pages" -H "$auth" "$server/admin/users"
+expect 200 "refresh the login" "$server/auth/refresh" -d "{\"refreshToken\":\"$refresh_token\"}"
+expect 204 "log out" "$server/auth/logout" -d "{\"refreshToken\":\"$refresh_token\"}"
+expect 403 "the login has ended" -H "$auth" "$server/rider/profile"

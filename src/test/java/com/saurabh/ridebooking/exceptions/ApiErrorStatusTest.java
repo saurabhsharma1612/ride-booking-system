@@ -3,6 +3,7 @@ package com.saurabh.ridebooking.exceptions;
 import com.saurabh.ridebooking.controllers.AuthController;
 import com.saurabh.ridebooking.controllers.RiderController;
 import com.saurabh.ridebooking.services.AuthService;
+import com.saurabh.ridebooking.services.LoginSessionService;
 import com.saurabh.ridebooking.services.RiderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class ApiErrorStatusTest {
         riderService = mock(RiderService.class);
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
-                        new AuthController(authService),
+                        new AuthController(authService, mock(LoginSessionService.class)),
                         new RiderController(riderService)
                 )
                 .setControllerAdvice(new GlobalExceptionHandler())

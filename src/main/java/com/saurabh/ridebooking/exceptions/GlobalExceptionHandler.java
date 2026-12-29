@@ -97,6 +97,20 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(LoginExpiredException.class)
+    public ResponseEntity<ApiError> handleLoginExpired(
+            LoginExpiredException ex
+    ) {
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(new ApiError(
+                        LocalDateTime.now(),
+                        HttpStatus.UNAUTHORIZED.value(),
+                        ex.getMessage()
+                ));
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiError> handleAccessDenied(
             AccessDeniedException ex

@@ -1,7 +1,9 @@
 package com.saurabh.ridebooking.repository;
 
 import com.saurabh.ridebooking.entities.Ride;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import com.saurabh.ridebooking.entities.Driver;
 import com.saurabh.ridebooking.entities.Rider;
@@ -33,5 +35,17 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             Driver driver,
             Collection<RideStatus> rideStatuses
     );
+
+    /** Rides with the status and with the user on either side. Null means any. */
+    @EntityGraph(attributePaths = {"rider.user", "driver.user"})
+    @Query("""
+        SELECT r
+        FROM Ride r
+        LEFT JOIN r.rider rider
+        LEFT JOIN r.driver driver
+        WHERE (:status IS NULL OR r.rideStatus = :status)
+          AND (:userId IS NULL OR rider.user.id = :userId OR driver.user.id = :userId)
+        """)
+    Page<Ride> search(RideStatus status, Long userId, Pageable pageable);
 
 }
